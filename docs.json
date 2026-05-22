@@ -4,7 +4,7 @@
   "styling": {
     "css": ["/style.css"]
   },
-  "name": "One Perfect Slice",
+  "name": "OnePerfectSlice",
   "appearance": {
     "default": "system"
   },
@@ -89,7 +89,6 @@
           {
             "group": "API",
             "pages": [
-              "api/introduction",
               "api/authentication",
               "api/endpoints",
               "api/rate-limiting",
