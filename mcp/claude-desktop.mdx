@@ -1,68 +1,29 @@
 ---
 title: "Claude Desktop"
-description: "Install the OnePerfectSlice MCP server for Claude Desktop — step-by-step setup, verification, troubleshooting, and updating."
+description: "Connect Claude Desktop to the OnePerfectSlice remote MCP server using a custom connector and OAuth — no config files, no API keys."
 ---
 
-## Install
+The OnePerfectSlice MCP server is hosted, so there's no config file to edit and no key to paste. You add it as a **custom connector** and sign in through your browser.
+
+## Connect
 
 <Steps>
-  <Step title="Check prerequisites">
-    Verify Node.js v20+ is installed:
-    ```bash
-    node --version  # must be v20.0.0 or higher
-    ```
+  <Step title="Open connector settings">
+    In Claude Desktop, go to **Settings → Connectors**.
   </Step>
-  <Step title="Download the MCP server">
-    ```bash
-    curl -sL https://pub-a9df95cb361d4d8ca33bc8682da287c0.r2.dev/ops-mcp.tar.gz -o /tmp/ops-mcp.tar.gz
-    rm -rf ~/ops-mcp
-    tar xzf /tmp/ops-mcp.tar.gz -C ~
-    cd ~/ops-mcp && npm install
-    ```
+  <Step title="Add a custom connector">
+    Click **Add custom connector**, then enter:
+
+    - **Name:** `OnePerfectSlice`
+    - **URL:** `https://mcp.oneperfectslice.ai/mcp`
+
+    Save the connector.
   </Step>
-  <Step title="Get your API key">
-    If you don't have one, create an API key in [Org Settings](https://app.oneperfectslice.ai/settings). It starts with `sk_`.
-  </Step>
-  <Step title="Edit the config file">
-    Open the Claude Desktop configuration file:
-
-    **macOS:**
-    ```
-    ~/Library/Application Support/Claude/claude_desktop_config.json
-    ```
-
-    **Windows:**
-    ```
-    %APPDATA%\Claude\claude_desktop_config.json
-    ```
-
-    Add the `ops` server to the `mcpServers` block:
-
-    ```json
-    {
-      "mcpServers": {
-        "ops": {
-          "command": "node",
-          "args": ["/Users/yourname/ops-mcp/src/index.js"],
-          "env": {
-            "OPS_API_KEY": "sk_your_api_key"
-          }
-        }
-      }
-    }
-    ```
-
-    Replace `/Users/yourname` with your actual home directory path and `sk_your_api_key` with your real key.
-
-    <Note>
-      If you already have other MCP servers configured, add the `ops` entry alongside them inside the existing `mcpServers` block. Don't overwrite existing entries.
-    </Note>
-  </Step>
-  <Step title="Restart Claude Desktop">
-    Fully quit Claude Desktop (not just close the window) and relaunch it.
+  <Step title="Authenticate">
+    Click **Connect** on the new connector. Your browser opens to OnePerfectSlice — log in and **select the team** whose data this connection should access. Claude Desktop receives the token and connects automatically.
   </Step>
   <Step title="Verify">
-    Go to **Settings** → **MCP Servers** and confirm `ops` is listed and connected.
+    Back in **Settings → Connectors**, confirm `OnePerfectSlice` shows as **connected**.
   </Step>
 </Steps>
 
@@ -71,7 +32,7 @@ description: "Install the OnePerfectSlice MCP server for Claude Desktop — step
 Start a new conversation and try:
 
 ```
-Use ops to list available slices
+Use OnePerfectSlice to list available slices
 ```
 
 You should see a tool call to `list_slices` and get back a list of your team's slices.
@@ -80,20 +41,12 @@ You should see a tool call to `list_slices` and get back a list of your team's s
 
 | Problem | Solution |
 |---------|----------|
-| `ops` not showing in MCP Servers | Check the JSON syntax in your config file — a missing comma or bracket is the most common issue |
-| `INVALID_OR_EXPIRED_TOKEN` | Verify your API key. Check logs at `~/.ops-mcp/logs/ops-mcp.log` |
-| Server shows as "disconnected" | Verify the path in `args` points to the actual file: `ls ~/ops-mcp/src/index.js` |
-| No response from tools | Force-quit Claude Desktop completely (Cmd+Q on macOS) and relaunch |
+| Connector won't connect | Confirm the URL is exactly `https://mcp.oneperfectslice.ai/mcp` |
+| Browser flow didn't finish | Complete login **and** team selection, then click **Connect** again |
+| Wrong team's data | Disconnect the connector, reconnect, and select a different team |
+| Tools don't appear | Fully quit Claude Desktop (Cmd+Q on macOS) and relaunch |
+| Session expired | Tokens refresh automatically; if a call fails, reconnect the connector |
 
-## Updating
+## Switching teams
 
-Download the latest version and reinstall:
-
-```bash
-curl -sL https://pub-a9df95cb361d4d8ca33bc8682da287c0.r2.dev/ops-mcp.tar.gz -o /tmp/ops-mcp.tar.gz
-rm -rf ~/ops-mcp
-tar xzf /tmp/ops-mcp.tar.gz -C ~
-cd ~/ops-mcp && npm install
-```
-
-Your Claude Desktop config is preserved — just restart the app after updating.
+Each connection is scoped to one team. To switch, disconnect the connector under **Settings → Connectors**, reconnect, and select the new team during sign-in.

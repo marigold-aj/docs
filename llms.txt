@@ -43,4 +43,8 @@
 - [Tools Reference](https://docs.oneperfectslice.ai/mcp/tools)
 - [Claude Code Setup](https://docs.oneperfectslice.ai/mcp/claude-code)
 - [Claude Desktop Setup](https://docs.oneperfectslice.ai/mcp/claude-desktop)
+- [ChatGPT Setup](https://docs.oneperfectslice.ai/mcp/chatgpt)
+- [Cursor Setup](https://docs.oneperfectslice.ai/mcp/cursor)
+- [VS Code Setup](https://docs.oneperfectslice.ai/mcp/vscode)
 - [Codex Setup](https://docs.oneperfectslice.ai/mcp/codex)
+- [Other Clients](https://docs.oneperfectslice.ai/mcp/other-clients)

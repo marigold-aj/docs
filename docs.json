@@ -78,7 +78,11 @@
             "pages": [
               "mcp/claude-code",
               "mcp/claude-desktop",
-              "mcp/codex"
+              "mcp/chatgpt",
+              "mcp/cursor",
+              "mcp/vscode",
+              "mcp/codex",
+              "mcp/other-clients"
             ]
           }
         ]

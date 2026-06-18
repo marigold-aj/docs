@@ -3,27 +3,57 @@ title: "Getting Started"
 description: "The OnePerfectSlice MCP server connects your AI agents to structured context from your calls and CRM. Analyze patterns, search posts, and retrieve evidence — all through natural language in Claude Code, Claude Desktop, or Codex."
 ---
 
+The OnePerfectSlice MCP server is **hosted** — there's nothing to download, install, or update. Point your client at one URL and sign in through your browser:
+
+```
+https://mcp.oneperfectslice.ai/mcp
+```
+
+## Authentication
+
+The server uses **OAuth 2.0** — no API keys to copy or store. The first time you connect from any client:
+
+1. Your browser opens to OnePerfectSlice
+2. You log in (or you're already signed in)
+3. You **select the team** whose data this connection should access
+4. The client receives a token and reconnects automatically
+
+Tokens refresh on their own, so you authenticate once per client. To switch teams, reconnect and pick a different team.
+
 ## Set up your client
 
-Install takes under 2 minutes. Pick your client:
+Setup takes under a minute — add the URL, then authenticate. Pick your client:
 
 <Columns cols={3}>
   <Card title="Claude Code" icon="terminal" href="/mcp/claude-code">
     One CLI command. Best for developers in the terminal.
   </Card>
   <Card title="Claude Desktop" icon="desktop" href="/mcp/claude-desktop">
-    Edit a JSON config. Best for non-technical users.
+    Add a custom connector. Best for non-technical users.
   </Card>
-  <Card title="Codex" icon="code" href="/mcp/codex">
-    One CLI command. For OpenAI Codex users.
+  <Card title="ChatGPT" icon="comments" href="/mcp/chatgpt">
+    Add a connector in settings. No terminal required.
+  </Card>
+  <Card title="Cursor" icon="arrow-pointer" href="/mcp/cursor">
+    Add the URL in MCP settings.
+  </Card>
+  <Card title="VS Code" icon="code" href="/mcp/vscode">
+    Connect through GitHub Copilot's MCP support.
+  </Card>
+  <Card title="Codex" icon="terminal" href="/mcp/codex">
+    Configure and run `codex mcp login`.
   </Card>
 </Columns>
+
+<Card title="Any other MCP client" icon="plug" href="/mcp/other-clients">
+  Windsurf, Cline, Goose, Zed, LM Studio and more — the same URL works anywhere.
+</Card>
 
 ## How it works
 
 The MCP server sits on top of the [OnePerfectSlice REST API](/api/introduction) and exposes 9 tools designed for agent interaction. Key differences from calling the API directly:
 
-- **Composite operations** — `run_slice` starts a run, polls for up to 30 seconds, and fetches evidence on completion. One tool call, not three.
+- **Composite operations** — `run_slice` starts a run, polls for completion, and fetches evidence in one call, not three.
 - **Flat parameters** — no nested objects. Every filter is a top-level argument the agent can set directly.
 - **Guided errors** — when something goes wrong, error messages tell the agent exactly which tool to call next.
 

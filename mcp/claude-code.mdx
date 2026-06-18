@@ -1,41 +1,35 @@
 ---
 title: "Claude Code"
-description: "Install the OnePerfectSlice MCP server for Claude Code — step-by-step setup, verification, troubleshooting, and updating."
+description: "Connect Claude Code to the OnePerfectSlice remote MCP server — add the URL, authenticate with OAuth, verify, and troubleshoot."
 ---
 
-## Install
+The OnePerfectSlice MCP server is hosted — there's nothing to install. You add the URL once and authenticate through your browser.
+
+## Connect
 
 <Steps>
-  <Step title="Check prerequisites">
-    Verify Node.js v20+ is installed:
+  <Step title="Add the server">
     ```bash
-    node --version  # must be v20.0.0 or higher
+    claude mcp add --transport http ops https://mcp.oneperfectslice.ai/mcp
+    ```
+
+    Add `--scope user` to make `ops` available across all your projects:
+
+    ```bash
+    claude mcp add --transport http ops --scope user https://mcp.oneperfectslice.ai/mcp
     ```
   </Step>
-  <Step title="Download the MCP server">
-    ```bash
-    curl -sL https://pub-a9df95cb361d4d8ca33bc8682da287c0.r2.dev/ops-mcp.tar.gz -o /tmp/ops-mcp.tar.gz
-    rm -rf ~/ops-mcp
-    tar xzf /tmp/ops-mcp.tar.gz -C ~
-    cd ~/ops-mcp && npm install
+  <Step title="Authenticate">
+    In Claude Code, open the MCP panel:
+
     ```
-  </Step>
-  <Step title="Get your API key">
-    If you don't have one, create an API key in [Org Settings](https://app.oneperfectslice.ai/settings). It starts with `sk_`.
-  </Step>
-  <Step title="Register the MCP server">
-    ```bash
-    claude mcp add ops --scope user --transport stdio \
-      --env OPS_API_KEY=sk_your_api_key \
-      -- node $HOME/ops-mcp/src/index.js
+    /mcp
     ```
+
+    Select **ops**, choose **Authenticate**, and your browser will open. Log in to OnePerfectSlice and **select the team** whose data this connection should access. Claude Code receives the token and reconnects automatically.
   </Step>
   <Step title="Verify">
-    Restart Claude Code, then run:
-    ```bash
-    claude mcp list
-    ```
-    You should see `ops` in the output.
+    Run `/mcp` again — `ops` should show as **connected** with 9 tools.
   </Step>
 </Steps>
 
@@ -53,20 +47,12 @@ You should see a tool call to `list_slices` and get back a list of your team's s
 
 | Problem | Solution |
 |---------|----------|
-| `ops` not showing in `mcp list` | Re-run the `claude mcp add` command and restart Claude Code |
-| `INVALID_OR_EXPIRED_TOKEN` in logs | Check your API key is correct. View logs at `~/.ops-mcp/logs/ops-mcp.log` |
-| `node: command not found` | Use the full path to node in the `claude mcp add` command (e.g., `/usr/local/bin/node`) |
-| Tool calls fail silently | Force-quit Claude Code completely and relaunch |
+| `ops` not showing in `/mcp` | Re-run the `claude mcp add` command, then restart Claude Code |
+| Stuck "needs authentication" | Run `/mcp`, select `ops`, and choose **Authenticate** to complete the browser flow |
+| Browser flow didn't finish | Make sure you completed login **and** team selection; then retry from `/mcp` |
+| Wrong team's data | Reconnect from `/mcp` and select a different team during authentication |
+| Session expired | Tokens refresh automatically; if a call fails, re-authenticate from `/mcp` |
 
-## Updating
+## Switching teams
 
-To update to the latest version:
-
-```bash
-curl -sL https://pub-a9df95cb361d4d8ca33bc8682da287c0.r2.dev/ops-mcp.tar.gz -o /tmp/ops-mcp.tar.gz
-rm -rf ~/ops-mcp
-tar xzf /tmp/ops-mcp.tar.gz -C ~
-cd ~/ops-mcp && npm install
-```
-
-Your Claude Code configuration is preserved — just restart Claude Code after updating.
+Each connection is scoped to one team. To point `ops` at a different team, run `/mcp`, choose **ops**, re-authenticate, and select the new team.

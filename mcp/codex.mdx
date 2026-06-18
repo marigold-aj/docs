@@ -1,42 +1,40 @@
 ---
 title: "Codex"
-description: "Install the OnePerfectSlice MCP server for OpenAI Codex — step-by-step setup, verification, and troubleshooting."
+description: "Connect OpenAI Codex to the OnePerfectSlice remote MCP server over streamable HTTP with OAuth login."
 ---
 
-## Install
+Codex connects to the hosted OnePerfectSlice server over streamable HTTP. You register the URL in your Codex config, then authenticate with `codex mcp login`.
+
+## Connect
 
 <Steps>
-  <Step title="Check prerequisites">
-    Verify Node.js v20+ and Codex are installed:
-    ```bash
-    node --version   # must be v20.0.0 or higher
-    codex --version  # any recent version
+  <Step title="Register the server">
+    Add the server to `~/.codex/config.toml`:
+
+    ```toml
+    [mcp_servers.ops]
+    url = "https://mcp.oneperfectslice.ai/mcp"
     ```
+
+    <Note>
+      OAuth login is supported only for streamable HTTP servers — the `url` field is what enables it. Don't set a `command` for `ops`.
+    </Note>
   </Step>
-  <Step title="Download the MCP server">
+  <Step title="Authenticate">
+    Run the OAuth login flow:
+
     ```bash
-    curl -sL https://pub-a9df95cb361d4d8ca33bc8682da287c0.r2.dev/ops-mcp.tar.gz -o /tmp/ops-mcp.tar.gz
-    rm -rf ~/ops-mcp
-    tar xzf /tmp/ops-mcp.tar.gz -C ~
-    cd ~/ops-mcp && npm install
+    codex mcp login ops
     ```
-  </Step>
-  <Step title="Get your API key">
-    If you don't have one, create an API key in [Org Settings](https://app.oneperfectslice.ai/settings). It starts with `sk_`.
-  </Step>
-  <Step title="Register the MCP server">
-    ```bash
-    codex mcp add ops \
-      --env OPS_API_KEY=sk_your_api_key \
-      -- node $HOME/ops-mcp/src/index.js
-    ```
+
+    Your browser opens to OnePerfectSlice — log in and **select the team** whose data this connection should access. Codex stores the token in its managed encrypted credential storage.
   </Step>
   <Step title="Verify">
-    Restart Codex or start a new session, then run:
     ```bash
     codex mcp list
     ```
-    You should see `ops` in the output.
+
+    You should see `ops` listed and authenticated.
   </Step>
 </Steps>
 
@@ -54,20 +52,11 @@ You should see a tool call to `list_slices` and get back a list of your team's s
 
 | Problem | Solution |
 |---------|----------|
-| `ops` not showing in `mcp list` | Re-run the `codex mcp add` command and restart Codex |
-| `INVALID_OR_EXPIRED_TOKEN` in logs | Check your API key is correct. View logs at `~/.ops-mcp/logs/ops-mcp.log` |
-| `node: command not found` | Use the full path to node (e.g., `/usr/local/bin/node`) |
-| Tool calls fail silently | Fully quit Codex and start a new session |
+| `ops` not listed | Check the `[mcp_servers.ops]` block in `~/.codex/config.toml` for typos, then restart Codex |
+| Login didn't complete | Re-run `codex mcp login ops` and finish both login and team selection in the browser |
+| Wrong team's data | Run `codex mcp login ops` again and select a different team |
+| Tool calls fail after a while | Re-run `codex mcp login ops` to refresh credentials |
 
-## Updating
+## Switching teams
 
-To update to the latest version:
-
-```bash
-curl -sL https://pub-a9df95cb361d4d8ca33bc8682da287c0.r2.dev/ops-mcp.tar.gz -o /tmp/ops-mcp.tar.gz
-rm -rf ~/ops-mcp
-tar xzf /tmp/ops-mcp.tar.gz -C ~
-cd ~/ops-mcp && npm install
-```
-
-Your Codex configuration is preserved — just restart Codex after updating.
+Each connection is scoped to one team. To switch, run `codex mcp login ops` again and select the new team during sign-in.

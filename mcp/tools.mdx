@@ -77,14 +77,19 @@ Run an AI analysis and get results. Waits up to 30 seconds for completion — if
 
 ## get_run
 
-Retrieve results from a past run, or check progress on a running one. Automatically fetches evidence when the run is completed.
+Retrieve results from a past run, or check progress on a running one. By default it returns the synthesized result without pulling all evidence — drill into evidence only when you need it.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `run_id` | integer | Yes | The run ID (returned by `run_slice` or `list_runs`) |
+| `summary_only` | boolean | No | Return just the synthesis — a convenience alias for `include=["result"]` |
+| `include` | string[] | No | What to return: any of `result`, `evidence` |
+| `element_keys` | string[] | No | When fetching evidence, limit to these analysis elements |
+| `call_owner_emails` | string[] | No | When fetching evidence, limit to these reps |
 
 **Example prompts:**
-- "Get the results for run 12345"
+- "Get the summary for run 12345"
+- "Show me the budget-objection evidence from run 12345"
 - "Check if my last analysis is done yet"
 
 ---
@@ -97,18 +102,21 @@ Browse your team's run history with optional filtering.
 |-----------|------|----------|-------------|
 | `slice_key` | string | No | Filter by slice |
 | `status` | string | No | `pending`, `running`, `completed`, or `failed` |
-| `limit` | integer | No | Number of results (default 20, max 100) |
+| `call_owner_emails` | string[] | No | Filter to runs scoped to these reps |
+| `limit` | integer | No | Number of results (1–100) |
+| `offset` | integer | No | Pagination offset |
 
 **Example prompts:**
 - "Show me recent completed runs"
 - "What runs are currently active?"
 - "List the last 5 high_intent_deals runs"
+- "Find Jane's recent runs I can reuse"
 
 ---
 
 ## search_posts
 
-Find AI-generated summaries and scorecards matching your criteria.
+Find AI-generated summaries and scorecards matching your criteria. Returns compact rows by default — each carries a `fileId` so summary and scorecard rows for the same call can be deduplicated. Use `template_type` to narrow to one artifact, or `detail=true` / [`get_post`](#get_post) for full content.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -124,7 +132,9 @@ Find AI-generated summaries and scorecards matching your criteria.
 | `crm_amount_min` | number | No | Minimum deal amount |
 | `crm_amount_max` | number | No | Maximum deal amount |
 | `crm_field_filters` | string[] | No | Custom CRM filters |
-| `limit` | integer | No | Results per page (default 20, max 100) |
+| `detail` | boolean | No | Return full structured content instead of compact rows |
+| `fields` | string[] | No | Limit the returned fields |
+| `limit` | integer | No | Results per page (1–100) |
 | `offset` | integer | No | Pagination offset |
 
 **Example prompts:**
@@ -165,7 +175,11 @@ Search for evidence quotes across all completed runs. Useful for finding pattern
 **Example prompts:**
 - "Find evidence of budget objections in discovery calls"
 - "Search for competitive mentions from the last quarter"
-- "Show me intent signals from Acme Corp calls"
+- "Show me intent signals from Jane's calls last month"
+
+<Note>
+  `search_evidence` filters by element, rep, call type, and date — not by company. To scope evidence to one account, use [`search_posts`](#search_posts) (which supports `company_domains`) or run a slice filtered to that company.
+</Note>
 
 ---
 
