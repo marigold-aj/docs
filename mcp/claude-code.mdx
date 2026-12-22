@@ -29,7 +29,7 @@ The OnePerfectSlice MCP server is hosted — there's nothing to install. You add
     Select **ops**, choose **Authenticate**, and your browser will open. Log in to OnePerfectSlice and **select the team** whose data this connection should access. Claude Code receives the token and reconnects automatically.
   </Step>
   <Step title="Verify">
-    Run `/mcp` again — `ops` should show as **connected** with 9 tools.
+    Run `/mcp` again — `ops` should show as **connected** with its tools (up to six, depending on your permissions).
   </Step>
 </Steps>
 
@@ -41,7 +41,7 @@ In Claude Code, try:
 Use ops to list available slices
 ```
 
-You should see a tool call to `list_slices` and get back a list of your team's slices.
+You should see a call to the `analysis` tool (operation `slices.list`) and get back a list of your team's slices.
 
 ## Troubleshooting
 

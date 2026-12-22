@@ -1,6 +1,6 @@
 ---
 title: "Pagination"
-description: "The OnePerfectSlice API uses offset-based pagination. Pass limit and offset as query parameters to control which page of results you receive."
+description: "Most OnePerfectSlice API list endpoints use offset-based pagination. Pass limit and offset as query parameters to control which page of results you receive."
 ---
 
 ## Request parameters
@@ -41,6 +41,15 @@ Every paginated response includes a `meta.pagination` object that tells you wher
 |----------|----------------|
 | `GET /slice-runs` | Run history for your team |
 | `POST /posts/search` | Summaries and scorecards matching your filters |
+| `GET /slice-runs/{id}/items/{itemIndex}/citations` | The calls behind one item of a run (default `limit` 50) |
+
+A few endpoints page differently:
+
+| Endpoint | How it pages |
+|----------|--------------|
+| `GET /jobs` | Cursor-based. Pass `limit` (1–100, default 20) and, for the next page, `cursor` set to the previous response's `meta.nextCursor`. `nextCursor` is `null` on the last page |
+| `GET /files/{fileRef}/transcript` | By characters. Pass `offset` and `limit` (default 20,000, up to 50,000) and follow `nextOffset` while `hasMore` is true |
+| `GET /jobs/{id}/results` | For `scorecard_test` with `view=calls`, pass `offset` and `limit` to page through calls |
 
 All other endpoints return the full result set in a single response.
 

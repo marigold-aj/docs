@@ -1,0 +1,130 @@
+---
+title: "Estimates and approvals"
+description: "Work that costs money or changes how calls are scored follows one pattern in the OnePerfectSlice API: estimate it, get a person's approval, then commit the estimate with its confirmation token."
+---
+
+Some API calls spend money or change how your team's calls are scored: running a slice, testing or rescoring a scorecard, publishing or reverting a scorecard. These calls follow one pattern:
+
+```
+Estimate   → see exactly what will happen and what it costs (changes nothing)
+Approve    → a person reviews the estimate and says yes
+Commit     → send the estimate's confirmationToken to carry it out
+Follow     → poll the job, or read the updated template
+```
+
+The estimate returns a `confirmationToken`. The token is what you commit, so the work that runs is exactly the work that was estimated.
+
+## What uses this workflow
+
+| Work | Estimate with | Commit with | Who can do it |
+|------|---------------|-------------|---------------|
+| Run a slice | `POST /jobs/estimate` with `kind: slice_run` | `POST /commits` with `approved: true` | Members, Team Admins and Org Admins (not Viewers) |
+| Test a draft scorecard on sample calls | `POST /jobs/estimate` with `kind: scorecard_test` | `POST /commits` or `POST /jobs` | Org admins |
+| Rescore recent calls with the published scorecard | `POST /jobs/estimate` with `kind: scorecard_rescore` | `POST /commits` or `POST /jobs` | Org admins |
+| Undo a rescore | `POST /jobs/estimate` with `kind: scorecard_restore` | `POST /commits` or `POST /jobs` | Org admins |
+| Publish a draft scorecard | `POST /call-types/{callTypeKey}/templates/scorecard/publish/estimate` | `POST /commits` or `.../publish` | Org admins |
+| Revert to an earlier scorecard | `POST /call-types/{callTypeKey}/templates/scorecard/revert/estimate` | `POST /commits` or `.../revert` | Org admins |
+
+`POST /commits` works for every kind of estimate and needs only the token. The action-specific endpoints (`POST /jobs`, `.../publish`, `.../revert`) take the token plus the original parameters.
+
+<Note>
+  You can still start a slice run directly with [Run a slice](/api-reference/slices/run-a-slice). Use the estimate flow when you want someone to see the scope before the run uses your plan's allowance, for example in an agent or a self-serve tool.
+</Note>
+
+## 1. Estimate
+
+An estimate changes nothing and costs nothing. It tells you what the work will cover and returns a confirmation token. Confirmation tokens work once and expire 15 minutes after the estimate. If yours expires, request a new estimate.
+
+```bash
+curl -X POST "https://app.oneperfectslice.ai/api/public/v1/jobs/estimate" \
+  -H "Authorization: Bearer sk_your_api_key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "kind": "slice_run",
+    "params": {
+      "sliceKey": "high_intent_deals",
+      "filters": { "dateFrom": "2026-11-01", "dateTo": "2026-11-30", "callTypes": ["discovery_call"] }
+    }
+  }'
+```
+
+A slice-run estimate returns the calls the run would cover and the allowance it uses:
+
+```json
+{
+  "data": {
+    "kind": "slice_run",
+    "sliceKey": "high_intent_deals",
+    "matchedCallCount": 212,
+    "inScopeCallCount": 148,
+    "usage": { "unit": "ai_insights_runs_per_month", "amount": 1 },
+    "approvalRequired": true,
+    "confirmationToken": "jct_...",
+    "confirmationExpiresAt": "2026-12-21T15:42:00Z"
+  }
+}
+```
+
+Scorecard job estimates return `callCount`, `estimatedCostUsd` and the `costBasis` behind the price. Publish and revert estimates describe the rows that will change and the other call types affected. The [Endpoint Details](/api-reference/jobs/estimate-a-job) list every field.
+
+## 2. Get approval
+
+Show the person responsible what the estimate says: the scope (calls, date range, call type), the cost or allowance used, and for scorecard changes the rows and call types affected. Commit only after they say yes.
+
+<Warning>
+  A token proves that an estimate was made, not that anyone approved it. If your integration is an agent or automation, it must ask a person before it commits.
+</Warning>
+
+## 3. Commit
+
+Send the token to `POST /commits`. For slice runs, also send `approved: true` to confirm that a person approved this exact estimate.
+
+```bash
+curl -X POST "https://app.oneperfectslice.ai/api/public/v1/commits" \
+  -H "Authorization: Bearer sk_your_api_key" \
+  -H "Content-Type: application/json" \
+  -d '{ "confirmationToken": "jct_...", "approved": true }'
+```
+
+Before it spends the token, OnePerfectSlice checks the estimate again against the current state. If anything the estimate was based on has changed (the draft, the published version, the matching calls, the price), the commit is refused and you need a fresh estimate.
+
+| Result | What you get |
+|--------|--------------|
+| A job was started | `202` with the [job](/api/data-models#jobs) in `data` |
+| A scorecard was published or reverted | `200` with the updated template in `data` |
+| The token can't be used | `422 CONFIRMATION_TOKEN_REJECTED`, with `details.reason` |
+
+## 4. Follow the job
+
+Poll [Get job status](/api-reference/jobs/get-job-status) until `status` is `completed` or `failed`, then read [Get job results](/api-reference/jobs/get-job-results). For a slice run, the job's `runId` points at the slice run: read it with [Get run details](/api-reference/slice-runs/get-run-details).
+
+## Token rules
+
+- **Single use, 15 minutes.** Confirmation tokens work once and expire 15 minutes after the estimate. If yours expires, request a new estimate. The expiry time is in `confirmationExpiresAt`, and it's the same for every kind of estimate.
+- **Bound to the estimate.** A token only works for the key owner and team it was issued to, and for exactly what was estimated. Any optional field you send with the commit must match the estimate.
+- **Safe to retry.** If a commit fails with a network error or `5xx`, the work may already have started. Retry with the same token: you get back the original job or template change instead of a second one. You can also check [List jobs](/api-reference/jobs/list-jobs) or read the template first.
+
+When a token is refused, `details.reason` tells you why:
+
+| `details.reason` | What it means | What to do |
+|------------------|---------------|------------|
+| `missing` | No token in the request | Send `confirmationToken` |
+| `unknown` | The token doesn't exist for this team | Estimate again |
+| `used` | The token was already spent | Read the job or template it produced |
+| `expired` | More than 15 minutes have passed | Estimate again |
+| `mismatch` | Something differs from the estimate; `details.fields` names it | Estimate again, or send matching values |
+
+## Errors
+
+| Code | Status | When it happens |
+|------|--------|-----------------|
+| `CONFIRMATION_TOKEN_REJECTED` | 422 | The token is missing, unknown, used, expired or doesn't match |
+| `APPROVAL_REQUIRED` | 400 | A slice run was sent to `POST /jobs`; commit it with `POST /commits` and `approved: true` |
+| `CONNECTION_REQUIRED` | 400 | The credential can't be bound to an estimate; use an API key created in Org Settings |
+| `OPERATION_FORBIDDEN` | 403 | The key owner's role doesn't allow this kind of work |
+| `FORBIDDEN` | 403 | Scorecard work needs an API key whose owner is an org admin |
+| `JOB_ALREADY_ACTIVE` | 409 | A job of the same kind is already queued or running for this call type |
+| `DRAFT_CHANGED` | 409 | The draft changed after the estimate |
+| `LIMIT_EXCEEDED` | 422 | The work is too large (for example, a test of more than 30 calls) |
+
+See [Errors](/api/errors) for the full list.

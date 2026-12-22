@@ -1,6 +1,6 @@
 ---
 title: "Authentication"
-description: "Authenticate with the OnePerfectSlice API using team-scoped Bearer token API keys. Learn how auth works, manage keys, handle errors, and follow security best practices."
+description: "Authenticate with the OnePerfectSlice API using team-scoped Bearer token API keys. Learn how auth works, what a key can do, how to manage keys, handle errors, and follow security best practices."
 ---
 
 Every request to the OnePerfectSlice API requires a Bearer token in the `Authorization` header.
@@ -13,10 +13,55 @@ API keys start with `sk_` and are created in Org Settings. Don't have one yet? F
 
 ## How authentication works
 
-Each API key is scoped to a **single team**. When you make a request, OnePerfectSlice verifies the key and returns only data visible to that team.
+Each API key is scoped to a **single team** and acts on behalf of the **user who created it**. When you make a request, OnePerfectSlice verifies the key and returns only data visible to that user on that team.
 
-- **One key, one team** — a key created for Team A cannot read Team B's data
-- **Org-level isolation** — requests for resources in a different organization return `404` (not `403`) to prevent leaking whether a resource exists
+- **One key, one team**: a key created for Team A cannot read Team B's data
+- **The owner's access applies**: posts, transcripts and scorecard rates only include calls the key's owner can see, so two keys on the same team can return different results
+- **Org-level isolation**: requests for resources in a different organization return `404` (not `403`) to prevent leaking whether a resource exists
+- **Keys follow their owner**: if the owner leaves the team or their account is disabled, the key stops working (`401 TOKEN_REVOKED`)
+
+## Check a key
+
+Call [`GET /me`](/api-reference/reference-data/get-key-identity) to confirm a key works and see what it can do. Any valid key can call it.
+
+```bash
+curl "https://app.oneperfectslice.ai/api/public/v1/me" \
+  -H "Authorization: Bearer sk_your_api_key"
+```
+
+```json
+{
+  "data": {
+    "userId": 4821,
+    "org": { "id": 12, "uuid": "00000000-0000-0000-0000-000000000012" },
+    "team": { "id": 31, "uuid": "00000000-0000-0000-0000-000000000031" },
+    "roles": [{ "role": "OrgAdmin", "roleId": 2, "scope": "org" }],
+    "canWriteScorecards": true,
+    "effectiveOperations": ["analysis.slices.list", "calls.posts.search", "..."],
+    "catalogRevision": "..."
+  }
+}
+```
+
+## What a key can do
+
+What a key can do depends on its owner's role on the key's team:
+
+| Endpoints | Who can use them |
+|-----------|------------------|
+| Slices, slice runs, evidence, posts, scorecard rates, transcripts, filters, reference data | Any key, including a Viewer's |
+| [Import a transcript](/api-reference/transcripts/import-a-transcript) | Keys whose owner is a Member, Team Admin or Org Admin. Not Viewers |
+| Estimating and committing a `slice_run` [job](/api/estimates-and-approvals) | Keys whose owner is a Member, Team Admin or Org Admin. Not Viewers |
+| [Jobs](/api/endpoints#jobs): listing and reading | Org admins see every job of the team; other owners see only their own slice-run jobs |
+| [Templates](/api/endpoints#templates) and scorecard jobs (`scorecard_test`, `scorecard_rescore`, `scorecard_restore`) | Keys whose owner is an org admin |
+
+Only org admins can create API keys, so a new key normally has full access. If the owner's role later changes, the key follows the new role: without the org admin role the scorecard endpoints return `403`, and a Viewer's key can read but can't import calls or estimate or run slices.
+
+### The org admin rule
+
+Reading, drafting, testing, publishing and reverting scorecards requires a key whose owner is an **org admin**, either for the whole organization or for the key's team. Other keys get `403 FORBIDDEN` with the message "This action needs an API key whose owner is an org admin." Nothing is changed.
+
+`canWriteScorecards` on [`GET /me`](/api-reference/reference-data/get-key-identity) tells you in advance whether a key passes this rule. Publishing a scorecard also requires a plan that includes scorecard changes (`403 ENTITLEMENT_REQUIRED` otherwise).
 
 ## Managing your API keys
 
@@ -25,8 +70,10 @@ Org Admins can manage keys from **Org Settings → API Keys**:
 | Action | What it does |
 |--------|-------------|
 | **Create** | Generate a new key for a specific team. The key is shown once — copy it immediately. |
-| **View** | See all keys across your org, including name, team, and last-used timestamp |
+| **View** | See keys, including name, team, and last-used timestamp |
 | **Revoke** | Permanently disable a key. Takes effect immediately — any in-flight requests will fail. |
+
+An org-wide Org Admin can manage keys for every team in the organization. An admin whose role is scoped to particular teams can only see, create and revoke keys for those teams.
 
 <Note>
   OnePerfectSlice never stores your raw key. If you lose a key, create a new one and revoke the old one.
@@ -39,7 +86,8 @@ If authentication fails, the API returns a `401` with an error code like `MISSIN
 ## Security best practices
 
 - **Use environment variables** — store keys in `.env` or your secrets manager, never in source code
-- **Create separate keys** for each use case (production, staging, MCP server, Zapier)
+- **Create separate keys** for each use case (production, staging, automations)
+- **Treat every key as an admin credential** — keys can change your team's scorecards, so share them only with integrations you trust
 - **Rotate keys regularly** — create a new key, update your integrations, then revoke the old one
 - **Revoke compromised keys immediately** — revocation takes effect on the next request
 - **Never expose keys** in client-side code, git repos, logs, or error messages

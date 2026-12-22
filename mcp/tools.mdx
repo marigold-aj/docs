@@ -1,213 +1,341 @@
 ---
 title: "Tools"
-description: "Complete reference for all 9 tools available in the OnePerfectSlice MCP server — parameters, return values, and example prompts for each."
+description: "Reference for the six OnePerfectSlice MCP tools — describe, calls, config, analysis, jobs and commit — their operations, the request format, the estimate → approve → commit flow, and how errors and uncertain outcomes are reported."
 ---
 
-The OnePerfectSlice MCP server exposes 9 tools. Each tool maps to one or more API endpoints but is designed for conversational use — flat parameters, composite operations, and error messages that guide the agent to the right next step.
+The OnePerfectSlice MCP server exposes six tools, each grouping a family of related **operations**. Your agent picks the tool, names the operation, and passes its arguments. You rarely need to know the details — ask in plain language and the agent chooses — but this page explains what each operation does, what it can change, and how paid work is approved.
 
-## list_slices
-
-Discover what analyses are available, or get full details for a specific slice.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `slice_key` | string | No | If provided, returns full detail with output schema. Otherwise returns the full catalog. |
-
-**Example prompts:**
-- "What slices do I have access to?"
-- "Show me the details for the high_intent_deals slice"
-
----
-
-## preview_slice_count
-
-Check how many calls match your filters — without starting a run or using AI credits.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `slice_key` | string | Yes | Which slice to preview |
-| `date_from` | string | Yes | Start date (ISO format, e.g., `2026-03-26`) |
-| `date_to` | string | Yes | End date |
-| `call_types` | string[] | No | Filter by call type keys |
-| `call_owner_emails` | string[] | No | Filter by rep emails |
-| `company_domains` | string[] | No | Filter by company domains |
-| `crm_deal_stages` | string[] | No | Filter by CRM deal stages |
-| `crm_deal_ids` | integer[] | No | Filter by CRM deal IDs |
-| `crm_company_ids` | integer[] | No | Filter by CRM company IDs |
-| `crm_amount_min` | number | No | Minimum deal amount |
-| `crm_amount_max` | number | No | Maximum deal amount |
-| `crm_field_filters` | string[] | No | Custom CRM filters (`"field=value"` syntax) |
-
-**Example prompts:**
-- "How many discovery calls happened last month?"
-- "Preview how many calls match the high_intent_deals slice for Q1"
-
----
-
-## run_slice
-
-Run an AI analysis and get results. Waits up to 30 seconds for completion — if the run takes longer, returns a run ID for polling with `get_run`.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `slice_key` | string | Yes | Which slice to run |
-| `date_from` | string | Yes | Start datetime (ISO format) |
-| `date_to` | string | Yes | End datetime |
-| `call_types` | string[] | No | Filter by call type keys |
-| `call_owner_emails` | string[] | No | Filter by rep emails |
-| `company_domains` | string[] | No | Filter by company domains |
-| `crm_deal_stages` | string[] | No | Filter by CRM deal stages |
-| `crm_deal_ids` | integer[] | No | Filter by CRM deal IDs |
-| `crm_company_ids` | integer[] | No | Filter by CRM company IDs |
-| `crm_amount_min` | number | No | Minimum deal amount |
-| `crm_amount_max` | number | No | Maximum deal amount |
-| `crm_field_filters` | string[] | No | Custom CRM filters (`"field=value"` syntax) |
-
-**What happens behind the scenes:**
-1. Starts an async run via the API
-2. Polls for up to 30 seconds
-3. If completed, automatically fetches evidence and returns everything together
-4. If still running, returns the run ID with a progress message
-
-**Example prompts:**
-- "Run the high intent deals analysis on last month's calls"
-- "Analyze discovery calls from the past 2 weeks for the enterprise team"
-
----
-
-## get_run
-
-Retrieve results from a past run, or check progress on a running one. By default it returns the synthesized result without pulling all evidence — drill into evidence only when you need it.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `run_id` | integer | Yes | The run ID (returned by `run_slice` or `list_runs`) |
-| `summary_only` | boolean | No | Return just the synthesis — a convenience alias for `include=["result"]` |
-| `include` | string[] | No | What to return: any of `result`, `evidence` |
-| `element_keys` | string[] | No | When fetching evidence, limit to these analysis elements |
-| `call_owner_emails` | string[] | No | When fetching evidence, limit to these reps |
-
-**Example prompts:**
-- "Get the summary for run 12345"
-- "Show me the budget-objection evidence from run 12345"
-- "Check if my last analysis is done yet"
-
----
-
-## list_runs
-
-Browse your team's run history with optional filtering.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `slice_key` | string | No | Filter by slice |
-| `status` | string | No | `pending`, `running`, `completed`, or `failed` |
-| `call_owner_emails` | string[] | No | Filter to runs scoped to these reps |
-| `limit` | integer | No | Number of results (1–100) |
-| `offset` | integer | No | Pagination offset |
-
-**Example prompts:**
-- "Show me recent completed runs"
-- "What runs are currently active?"
-- "List the last 5 high_intent_deals runs"
-- "Find Jane's recent runs I can reuse"
-
----
-
-## search_posts
-
-Find AI-generated summaries and scorecards matching your criteria. Returns compact rows by default — each carries a `fileId` so summary and scorecard rows for the same call can be deduplicated. Use `template_type` to narrow to one artifact, or `detail=true` / [`get_post`](#get_post) for full content.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `template_type` | string | No | `summary` or `scorecard` |
-| `call_type_ids` | integer[] | No | Filter by call type IDs |
-| `date_from` | string | No | Start datetime |
-| `date_to` | string | No | End datetime |
-| `call_owner_emails` | string[] | No | Filter by rep emails |
-| `company_domains` | string[] | No | Filter by company domains |
-| `crm_deal_stages` | string[] | No | Filter by CRM deal stages |
-| `crm_deal_ids` | integer[] | No | Filter by CRM deal IDs |
-| `crm_company_ids` | integer[] | No | Filter by CRM company IDs |
-| `crm_amount_min` | number | No | Minimum deal amount |
-| `crm_amount_max` | number | No | Maximum deal amount |
-| `crm_field_filters` | string[] | No | Custom CRM filters |
-| `detail` | boolean | No | Return full structured content instead of compact rows |
-| `fields` | string[] | No | Limit the returned fields |
-| `limit` | integer | No | Results per page (1–100) |
-| `offset` | integer | No | Pagination offset |
-
-**Example prompts:**
-- "Find scorecards for Jane's calls last week"
-- "Search for summaries mentioning Acme Corp"
-- "Get the most recent 10 discovery call summaries"
-
----
-
-## get_post
-
-Retrieve a single post with full structured content.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `post_id` | integer | Yes | The post ID |
-
-**Example prompts:**
-- "Show me post 456"
-- "Get the full scorecard for that call"
-
----
-
-## search_evidence
-
-Search for evidence quotes across all completed runs. Useful for finding patterns or specific mentions across multiple analyses.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `element_keys` | string[] | Yes | Which elements to search (e.g., `["intent_signal"]`) |
-| `query` | string | No | Free-text search across quotes |
-| `call_types` | string[] | No | Filter by call type keys |
-| `call_owner_emails` | string[] | No | Filter by rep emails |
-| `date_from` | string | No | Start date |
-| `date_to` | string | No | End date |
-| `limit` | integer | No | Max results (1–100) |
-
-**Example prompts:**
-- "Find evidence of budget objections in discovery calls"
-- "Search for competitive mentions from the last quarter"
-- "Show me intent signals from Jane's calls last month"
+| Tool | What it's for | Can it change anything? |
+|------|---------------|-------------------------|
+| [`describe`](#describe) | Check the connected team, service health, valid filter values, and built-in help | No |
+| [`calls`](#calls) | Find summaries and scorecards, read transcripts, import a transcript | Only `transcripts.import` |
+| [`config`](#config) | Read templates and edit **unpublished** scorecard drafts | Drafts only — never live scoring |
+| [`analysis`](#analysis) | Slices, previews, scorecard rates, cross-call evidence, run results | No |
+| [`jobs`](#jobs) | Estimate paid or impactful work, then track it | No — an estimate never starts processing |
+| [`commit`](#commit) | Apply an estimate after you approve it | Yes |
 
 <Note>
-  `search_evidence` filters by element, rep, call type, and date — not by company. To scope evidence to one account, use [`search_posts`](#search_posts) (which supports `company_domains`) or run a slice filtered to that company.
+  The operations you see depend on [your role on the team](#what-each-role-can-do). To see exactly what your connection can do, ask your agent to run `describe help`.
+</Note>
+
+## Request format
+
+Every tool takes the same envelope: a `request` object naming the `operation` plus its arguments, and an optional `reason`.
+
+```json
+{
+  "request": {
+    "operation": "posts.search",
+    "template_type": "scorecard",
+    "call_owner_emails": ["jane@acme.com"],
+    "date_from": "2026-12-01"
+  },
+  "reason": "Weekly coaching review"
+}
+```
+
+- **`operation`** — the operation id within that tool (for example `posts.search` in `calls`). Some operations also take a `kind`, such as `jobs` → `estimate` with `kind: "slice_run"`.
+- **`reason`** — optional, up to 1,000 characters, and logged. Keep names, call content, credentials and tokens out of it.
+- Unknown arguments are rejected rather than ignored.
+
+### Built-in help
+
+`describe` with operation `help` is the full, always-current reference:
+
+```json
+{ "request": { "operation": "help" } }
+```
+
+returns every operation id your connection is permitted to use, with its effect. Pass an id as `topic` to get that operation's complete schema, effect, example and usage guidance:
+
+```json
+{ "request": { "operation": "help", "topic": "analysis.runs.read" } }
+```
+
+The tables below cover the essentials; `describe help` is the source of truth for every argument.
+
+### Effects
+
+Each operation has one effect, so you can tell at a glance what it does:
+
+| Effect | Meaning |
+|--------|---------|
+| **Inspect** | Reads data. Changes nothing. |
+| **Observe** | Reads the state or results of runs and jobs. Changes nothing. |
+| **Draft** | Edits an unpublished scorecard draft. Live scoring is unaffected. |
+| **Estimate** | Calculates scope, cost and impact and returns a confirmation token. Starts nothing. |
+| **Commit** | Writes data or starts work. |
+
+---
+
+## describe
+
+Check what this connection is bound to, whether the service is reachable, and which filter values are valid.
+
+| Operation | Effect | What it does |
+|-----------|--------|--------------|
+| `help` | Inspect | List permitted operations, or get one operation's schema and guidance with `topic` |
+| `connection.read` | Inspect | Show the organization and team this connection is bound to |
+| `health` | Inspect | Check that OnePerfectSlice is reachable and this connection is still authorized |
+| `filters.options` | Inspect | Valid values for a filter: `filter_type` is one of `call_types`, `elements`, `call_owners`, `company_domains`, `crm_deals`, `crm_companies`, `crm_deal_stages`, `crm_pipelines`, `crm_fields`, `post_filters`. Optional `query` for prefix search. |
+
+```json
+{ "request": { "operation": "filters.options", "filter_type": "call_owners", "query": "jan" } }
+```
+
+**Example prompts:**
+- "Which team is OnePerfectSlice connected to?"
+- "What call types are available?"
+- "What CRM deal stages exist in our pipeline?"
+
+<Note>
+  Pipeline IDs and stage IDs are different things. Selecting a stage from a different pipeline matches nothing — check `crm_pipelines` and `crm_deal_stages` together.
 </Note>
 
 ---
 
-## get_filter_options
+## calls
 
-Discover valid values for any filter type. Call this before filtering when you're not sure what values are available.
+Work with individual calls: their generated summaries and scorecards (**posts**), their transcripts, and new transcript imports.
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `filter_type` | string | Yes | See table below |
-| `query` | string | No | Prefix search (for typeahead-capable filters) |
+| Operation | Effect | What it does | Key arguments |
+|-----------|--------|--------------|---------------|
+| `posts.search` | Inspect | Search summary and scorecard posts, paginated | `template_type` (`summary` / `scorecard`), `call_type_keys`, `date_from`, `date_to`, `call_owner_emails`, `company_domains`, `title`, CRM filters, `detail`, `fields`, `limit`, `offset` |
+| `posts.read` | Inspect | Read one post in full — extracted values and grades | `post_id` |
+| `transcripts.read` | Inspect | Read a call's transcript, or verify that specific phrases were said | `file_id`, and either `queries` (1–25 phrases), `format: "turns"`, or text paging with `offset` / `limit` |
+| `transcripts.import` | Commit | Import a transcript into the connected team | `transcript`, `title`, `call_date` (ISO-8601 with offset); optional `call_owner_email`, `company_domain_name`, `participants` |
 
-**Available filter types:**
+```json
+{
+  "request": {
+    "operation": "transcripts.read",
+    "file_id": 48211,
+    "queries": ["we'd need security review first"]
+  }
+}
+```
 
-| Value | What it returns | Supports `query` |
-|-------|----------------|------------------|
-| `call_types` | Call type keys and labels | No |
-| `elements` | Analysis element keys and labels | No |
-| `call_owners` | Rep names and emails | Yes |
-| `company_domains` | Company domains | Yes |
-| `crm_deals` | CRM deal names | Yes |
-| `crm_companies` | CRM company names | Yes |
-| `crm_deal_stages` | Pipeline stages | No |
-| `crm_fields` | Custom CRM field definitions | No |
-| `post_filters` | Available post filter keys | No |
+Things to know:
+- **Posts aren't a complete call inventory.** A call without a summary or scorecard won't appear in `posts.search`, and one call (`fileId`) can have several posts. `title` matches call titles only — to search *what was said*, use [`analysis` → `evidence.search`](#analysis).
+- **`file_id` is the transcript, `post_id` is the post.** Every post carries its `fileId`.
+- **Quote checks with `queries`** report whether each phrase was found and how much of the transcript was covered. They confirm wording, not who said it — if the speaker side is unknown, it stays unknown.
+- **Imports are direct.** Asking for an import is the authorization: there's no estimate or second approval. Imports use your plan's current entitlements and quality rules — see [Import outcomes](#import-outcomes).
 
 **Example prompts:**
-- "What call types are available?"
-- "Search for call owners named Jane"
-- "What CRM deal stages exist?"
-- "Show me available CRM custom fields"
+- "Find scorecards for Jane's calls last week"
+- "Show me the full summary for post 456"
+- "Did the prospect on call 48211 actually say they need a security review? Check the transcript."
+- "Import this transcript from my call with Acme yesterday"
+
+---
+
+## config
+
+Inspect call-type templates and prepare changes to scorecards — safely, in an unpublished draft. Nothing in `config` publishes or runs anything; publishing goes through [`jobs`](#jobs) and [`commit`](#commit).
+
+| Operation | Effect | What it does | Key arguments |
+|-----------|--------|--------------|---------------|
+| `templates.read` | Inspect | Read a call type's draft and published template (summary or scorecard) | `call_type_key`, `kind`, `version` (`draft`, `published` or `both`) |
+| `scorecards.save_row` | Draft | Add or edit one scorecard row in the draft | `call_type_key`, `row_key`, `label`, `description`, `directive` |
+| `scorecards.remove_row` | Draft | Remove a row from the draft (published rows stay live) | `call_type_key`, `row_key` |
+| `scorecards.save_draft` | Draft | Replace the draft's full ordered row list | `call_type_key`, `rows`, optional `narrative_config` |
+| `scorecards.discard_draft` | Draft | Throw away the unpublished draft | `call_type_key` |
+
+```json
+{
+  "request": {
+    "operation": "scorecards.save_row",
+    "kind": "scorecard",
+    "call_type_key": "discovery_call",
+    "row_key": "impact",
+    "label": "Impact",
+    "description": "Business impact",
+    "directive": "Assess whether the rep quantified business impact."
+  }
+}
+```
+
+Summary templates are read-only. Row keys stay stable across edits, and each saved version gets an immutable template version id — you'll use the draft's id to test or publish it.
+
+**Example prompts:**
+- "Show me the current discovery call scorecard"
+- "Draft a new scorecard row that checks whether the rep confirmed next steps"
+- "Discard my scorecard draft for demo calls"
+
+---
+
+## analysis
+
+Answer questions across many calls: Slices, scorecard pass rates, evidence search, and results from past runs. Everything here is read-only — starting a new Slice run goes through [`jobs`](#jobs) and [`commit`](#commit).
+
+| Operation | Effect | What it does | Key arguments |
+|-----------|--------|--------------|---------------|
+| `slices.list` | Inspect | List available Slices, or inspect one | optional `slice_key` |
+| `slices.preview` | Inspect | Count the calls a Slice would cover — free, starts nothing | `slice_key`, `date_from`, `date_to` (`YYYY-MM-DD`), plus call type, rep, company and CRM filters |
+| `scorecards.rates` | Inspect | Aggregate scorecard grades and pass rates | `group_by` (one or two of `rep`, `call_type`, `element`, `date`), optional `granularity`, `call_type_keys`, `element_keys`, date and CRM filters |
+| `evidence.search` | Inspect | Search stored evidence across recent completed runs | `element_keys`, optional `query`, `call_types`, `call_owner_emails`, `date_from`, `date_to`, `limit` |
+| `runs.list` | Observe | Browse past and in-progress Slice runs | optional `slice_key`, `status`, `call_owner_emails`, `limit`, `offset` |
+| `runs.read` | Observe | Read a run's result, evidence, or supporting calls for one finding | `run_id`, and either `summary_only` / `include` / `element_keys` or `item_index` with `limit` / `offset` |
+
+```json
+{
+  "request": {
+    "operation": "slices.preview",
+    "slice_key": "objection_patterns",
+    "date_from": "2026-12-01",
+    "date_to": "2026-12-20"
+  }
+}
+```
+
+Things to know:
+- **Check for an existing run first.** `runs.list` often has a recent run with the same filters you can reuse instead of paying for a new one.
+- **Use the run's own counts.** `runs.read` returns a counts note and coverage details. Counts come from the run — not from the model's wording — and shouldn't be combined across runs.
+- **Evidence search is a lead, not proof.** A hit is stored, generated evidence; verify a quote with [`calls` → `transcripts.read`](#calls). A miss is inconclusive.
+- **Scorecard rates count scored observations**, not distinct calls. Grouping by `element` requires a single call type (or also grouping by `call_type`), and `granularity` applies only when grouping by `date`.
+
+**Example prompts:**
+- "What slices do I have access to?"
+- "How many discovery calls would the objection patterns slice cover this month?"
+- "What's each rep's pass rate on the discovery scorecard by month?"
+- "Find evidence of pricing objections in last quarter's calls"
+- "Show me the summary from my last objection patterns run"
+
+---
+
+## jobs
+
+Estimate work that costs money or changes data, and track work that's been accepted. **An estimate never starts processing.**
+
+| Operation | Effect | What it does | Key arguments |
+|-----------|--------|--------------|---------------|
+| `estimate` with `kind: "slice_run"` | Estimate | Price a new Slice run over an exact population | Same as `slices.preview` |
+| `estimate` with `kind: "scorecard_test"` | Estimate | Price scoring a sample of calls against an unpublished draft (published grades untouched) | `call_type_key`, `template_version_id`, and `sample_file_ids` or `sample_count` (max 30) |
+| `estimate` with `kind: "scorecard_rescore"` | Estimate | Price re-scoring historical calls with the published scorecard | `call_type_key`, and `count` (newest calls) or `from_date` |
+| `estimate` with `kind: "scorecard_restore"` | Estimate | Price putting back the grades a finished rescore replaced | `rescore_job_id`, optional `file_ids` |
+| `estimate.scorecards.publish` | Estimate | Preview publishing a draft: rows going live and affected call types | `call_type_key`, `draft_template_version_id` |
+| `estimate.scorecards.revert` | Estimate | Preview reverting to an earlier published version | `call_type_key`, optional `target_template_version_id` |
+| `list` | Observe | Find accepted jobs, newest first | optional `kind`, `call_type_key`, `job_status`, `created_after`, `created_before`, `limit`, `cursor` |
+| `status` | Observe | Check one job, optionally waiting briefly | `job_id`, optional `wait_seconds` |
+| `results` | Observe | Read a finished scorecard job's results | `job_id`, optional `view` (`summary` / `calls`), `compare`, `row_keys`, `file_ids` |
+
+```json
+{
+  "request": {
+    "operation": "estimate",
+    "kind": "slice_run",
+    "slice_key": "objection_patterns",
+    "date_from": "2026-12-01",
+    "date_to": "2026-12-20"
+  }
+}
+```
+
+An estimate returns the exact scope, the cost or allowance impact, an expiry time, and a **confirmation token**. Slice results are read with `analysis` → `runs.read` (`jobs status` gives you the `runId`); transcript imports report their outcome immediately and don't create a job. Import jobs from before direct import remain readable in `jobs status`.
+
+**Example prompts:**
+- "How much would it cost to run the objection patterns slice on December's calls?"
+- "Test my discovery scorecard draft on 10 recent calls — what would that cost?"
+- "Is my rescore finished yet?"
+
+---
+
+## commit
+
+Apply an estimate — only after you've approved it.
+
+| Operation | Effect | What it does |
+|-----------|--------|--------------|
+| `start` | Commit | Start the estimated job (Slice run, scorecard test, rescore or restore) |
+| `scorecards.publish` | Commit | Publish the estimated scorecard draft |
+| `scorecards.revert` | Commit | Revert to the estimated earlier version |
+
+Each takes exactly two arguments: the `confirmation_token` from the estimate and `approved: true`.
+
+```json
+{
+  "request": {
+    "operation": "start",
+    "confirmation_token": "<token from the estimate>",
+    "approved": true
+  }
+}
+```
+
+---
+
+## Running paid work
+
+Anything that costs money or changes live scoring follows the same flow: **estimate → approve → commit**. Your agent should always stop and ask you before step 3.
+
+<Steps>
+  <Step title="Scope it (free)">
+    The agent checks for a reusable run with `analysis` → `runs.list`, then previews the population with `analysis` → `slices.preview`.
+  </Step>
+  <Step title="Estimate">
+    `jobs` → `estimate` (for example `kind: "slice_run"` with the same filters). You see the exact scope, cost or allowance impact, and expiry. Nothing has run yet.
+  </Step>
+  <Step title="Approve and commit">
+    Once **you** approve that exact estimate, the agent calls `commit` → `start` with the confirmation token and `approved: true`.
+  </Step>
+  <Step title="Track and read results">
+    `jobs` → `status` until the job completes, then `analysis` → `runs.read` with the returned `runId` (or `jobs` → `results` for scorecard jobs).
+  </Step>
+</Steps>
+
+<Warning>
+  **An estimate is not approval, and holding a token is not approval.** `approved: true` must reflect your decision on that specific estimate. Confirmation tokens work once and expire 15 minutes after the estimate. If yours expires, request a new estimate. If the scope or filters change, get a new estimate and approve it again.
+</Warning>
+
+Scorecard changes work the same way: edit the draft with `config`, optionally test it (`jobs` → `estimate` with `kind: "scorecard_test"`, then `commit` → `start`), and publish with `jobs` → `estimate.scorecards.publish` then `commit` → `scorecards.publish`.
+
+## Import outcomes
+
+`calls` → `transcripts.import` is a direct write — no estimate is needed. A successful import reports one of these outcomes:
+
+| Outcome | Meaning |
+|---------|---------|
+| `queued_for_classification` | Accepted and queued for classification. Summaries and scorecards follow later — queued doesn't mean scored yet. |
+| `duplicate` | This transcript is already in OnePerfectSlice; the existing call is returned. |
+| `quarantined` | The call was saved but not processed, because it looks internal-only and your organization holds internal calls for review. It doesn't count toward your usage unless it's released. To release a held call, contact support. |
+| `excluded_by_policy` | Received but excluded by your team's ingestion policy. |
+| `filtered_low_quality` | Received but filtered out by quality rules. |
+
+Each outcome is final for that request — none is a reason to import the same call again. Some IDs in the response may be missing if you can't currently see the resulting call; that doesn't mean the import failed.
+
+## Errors and uncertain outcomes
+
+Errors come back as a single JSON object with a `code`, the `field` at fault, a `message`, a suggested `correction` where one exists, and an **`executed`** flag:
+
+| `executed` | What it means | What to do |
+|------------|---------------|------------|
+| `false` | Refused before anything happened — invalid arguments, missing permission, or an expired token | Fix the request and retry |
+| `"unknown"` | The request may or may not have taken effect (for example, a lost response) | **Don't retry blindly.** Check first — see below |
+
+Recovering from an uncertain outcome:
+- **Jobs and Slice runs** — look for the job with `jobs` → `list` or `jobs` → `status`. Re-sending the *same* accepted confirmation token returns its original receipt; creating a new estimate can start a second job.
+- **Scorecard drafts** — read the draft with `config` → `templates.read` before retrying an edit.
+- **Imports** — check your recent calls in OnePerfectSlice. An empty history doesn't prove the import was rejected; if you're unsure, contact support rather than importing again.
+
+A `RATE_LIMITED` error on an import comes with `executed: false`, `retryable: true` and, when available, `retryAfterSeconds`: nothing was imported, so the same import can safely be retried after the delay.
+
+Common codes include `INVALID_ARGUMENT`, `UNSUPPORTED_OPERATION`, `OPERATION_FORBIDDEN` (this connection or your role doesn't permit it), `CONFIRMATION_TOKEN_REJECTED` (expired, already used, or doesn't match), `USAGE_LIMIT_EXCEEDED`, and `RATE_LIMITED`.
+
+## Source text
+
+By default, results that embed quotes, rationales or suggested language return references only. Add `include_source_text: true` to `calls` → `posts.search` / `posts.read`, `analysis` → `evidence.search` / `runs.read`, or `jobs` → `results` when you want the text itself. Generated rationales and suggestions are model output, not something anyone said — verify quotes against the transcript with `calls` → `transcripts.read`.
+
+## What each role can do
+
+| What you can do through MCP | Org Admin | Team Admin or Member | Viewer |
+|---|:-:|:-:|:-:|
+| Read summaries, scorecards, transcripts, Slices, evidence and past run results | Yes | Yes | Yes |
+| Import transcripts | Yes | Yes | No |
+| Estimate, approve and run Slices, and track the jobs | Yes | Yes | No |
+| Read call type templates and edit unpublished scorecard drafts | Yes | No | No |
+| Test, rescore or restore scorecards | Yes | No | No |
+| Publish or revert scorecards | Yes | No | No |
+
+Viewers are read-only. Scorecard template changes, tests, rescoring and publishing are Org Admin only.
+
+Your agent only sees the operations your role allows. Run `describe help` to see exactly which operations your connection has. Permissions are re-checked on every call, so a role change applies straight away. Missing an operation? Disconnect OPS and connect it again.
