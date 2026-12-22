@@ -3,7 +3,7 @@ title: "Introduction"
 description: "Programmatic access to your OnePerfectSlice workspace."
 ---
 
-The OnePerfectSlice API is a REST API that returns JSON. Use it to run AI-powered analysis on your sales conversations, poll for results, search posts, and retrieve evidence.
+The OnePerfectSlice API is a REST API that returns JSON. Use it to run AI-powered analysis on your sales conversations, poll for results, search posts, read and import transcripts, and manage your team's scorecards.
 
 **Base URL**
 
@@ -53,11 +53,22 @@ The `details` field is optional and provides additional context for certain erro
 
 | Group | Description |
 | --- | --- |
-| [Slices](/api/slices) | List, inspect, preview, and run AI analysis templates |
-| [Slice Runs](/api/slice-runs) | Poll run status, retrieve results and evidence |
-| [Posts](/api/posts) | Search and retrieve AI-generated summaries and scorecards |
-| [Reference Data](/api/reference) | Call types and elements for your team |
-| [Filters](/api/filters) | Typeahead endpoints for building filter UIs |
+| [Slices](/api/endpoints#slices) | List, inspect, preview, and run AI analysis templates |
+| [Slice Runs](/api/endpoints#slice-runs) | Poll run status, retrieve results, evidence and citations |
+| [Jobs](/api/endpoints#jobs) | Estimate, approve and commit slice runs and scorecard jobs |
+| [Posts](/api/endpoints#posts) | Search and retrieve AI-generated summaries and scorecards, and aggregate scorecard rates |
+| [Transcripts](/api/endpoints#transcripts) | Import transcripts, and read or search a call's transcript |
+| [Templates](/api/endpoints#templates) | Read, draft, publish and revert a call type's scorecard |
+| [Reference Data](/api/endpoints#reference-data) | Your key's identity, and call types and elements for your team |
+| [Filters](/api/endpoints#filters) | Typeahead endpoints for building filter UIs |
+
+Work that costs money or changes scoring can follow an estimate → approve → commit flow. See [Estimates and approvals](/api/estimates-and-approvals).
+
+## Recent changes
+
+<Note>
+  **November 2026: computed counts and checked quotes.** Completed slice runs now carry `inScopeCallCount`, `citationsStatus`, `modelWordedFields` and `itemCitations`, and new runs of slices with `returnsComputedCounts` no longer return several model-written count and quote fields in `result`. See [Data Models](/api/data-models#november-2026-computed-counts-and-checked-quotes) for the full list.
+</Note>
 
 ## Quickstart
 

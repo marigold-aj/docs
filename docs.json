@@ -95,6 +95,7 @@
             "pages": [
               "api/authentication",
               "api/endpoints",
+              "api/estimates-and-approvals",
               "api/rate-limiting",
               "api/pagination",
               "api/errors"

@@ -1,6 +1,6 @@
 ---
 title: "Getting Started"
-description: "The OnePerfectSlice MCP server connects your AI agents to structured context from your calls and CRM. Analyze patterns, search posts, and retrieve evidence — all through natural language in Claude Code, Claude Desktop, or Codex."
+description: "The OnePerfectSlice MCP server connects your AI agents to structured context from your calls and CRM. Analyze patterns, search summaries and scorecards, verify quotes, and run approved analyses — all through natural language in Claude, ChatGPT, Cursor, Codex and more."
 ---
 
 The OnePerfectSlice MCP server is **hosted** — there's nothing to download, install, or update. Point your client at one URL and sign in through your browser:
@@ -19,6 +19,10 @@ The server uses **OAuth 2.0** — no API keys to copy or store. The first time y
 4. The client receives a token and reconnects automatically
 
 Tokens refresh on their own, so you authenticate once per client. To switch teams, reconnect and pick a different team.
+
+<Tip>
+  Missing an operation? Disconnect OPS and connect it again.
+</Tip>
 
 ## Set up your client
 
@@ -51,24 +55,81 @@ Setup takes under a minute — add the URL, then authenticate. Pick your client:
 
 ## How it works
 
-The MCP server sits on top of the [OnePerfectSlice REST API](/api/introduction) and exposes 9 tools designed for agent interaction. Key differences from calling the API directly:
-
-- **Composite operations** — `run_slice` starts a run, polls for completion, and fetches evidence in one call, not three.
-- **Flat parameters** — no nested objects. Every filter is a top-level argument the agent can set directly.
-- **Guided errors** — when something goes wrong, error messages tell the agent exactly which tool to call next.
-
-## Available tools
+The MCP server sits on top of the [OnePerfectSlice REST API](/api/introduction) and exposes six tools, each grouping related operations. Ask in plain language — your agent picks the tool and operation.
 
 | Tool | What it does |
 |------|-------------|
-| [`list_slices`](/mcp/tools#list_slices) | Discover available analyses or get details for a specific slice |
-| [`preview_slice_count`](/mcp/tools#preview_slice_count) | Count matched calls before running (free, no AI cost) |
-| [`run_slice`](/mcp/tools#run_slice) | Execute an analysis and get results + evidence |
-| [`get_run`](/mcp/tools#get_run) | Retrieve results from a past or in-progress run |
-| [`list_runs`](/mcp/tools#list_runs) | Browse run history with optional filtering |
-| [`search_posts`](/mcp/tools#search_posts) | Find summaries and scorecards matching your criteria |
-| [`get_post`](/mcp/tools#get_post) | Get a single post with full structured content |
-| [`search_evidence`](/mcp/tools#search_evidence) | Search evidence quotes across all completed runs |
-| [`get_filter_options`](/mcp/tools#get_filter_options) | Discover valid filter values (call owners, companies, CRM data) |
+| [`describe`](/mcp/tools#describe) | Check the connected team and service health, look up valid filter values, and get built-in help |
+| [`calls`](/mcp/tools#calls) | Find summaries and scorecards, read or quote-check transcripts, import a transcript |
+| [`config`](/mcp/tools#config) | Read templates and edit unpublished scorecard drafts |
+| [`analysis`](/mcp/tools#analysis) | List and preview Slices, scorecard pass rates, cross-call evidence, past run results |
+| [`jobs`](/mcp/tools#jobs) | Estimate scope and cost before anything runs, then track accepted work |
+| [`commit`](/mcp/tools#commit) | Start or publish an estimate — only after you approve it |
 
-See [Tools](/mcp/tools) for the full parameter reference with examples.
+What makes it agent-friendly:
+
+- **Self-describing** — `describe help` lists exactly the operations your connection can use, and returns the full schema, example and guidance for any one of them.
+- **Nothing costs money without your approval** — paid or impactful work follows [estimate → approve → commit](/mcp/tools#running-paid-work). An estimate shows the exact scope, cost and expiry, and starts nothing.
+- **Honest results** — errors say whether anything happened (`executed: false`) or whether the outcome is uncertain (`executed: "unknown"`), so agents check before retrying instead of duplicating work.
+- **Source-checked quotes** — evidence and generated rationales are labelled as such, and agents can verify exact wording against the transcript.
+
+## What you can ask
+
+- "Which slices do I have, and how many discovery calls would the objection patterns slice cover this month?"
+- "Estimate a run of that slice on December's calls" — then approve it to start
+- "What's each rep's pass rate on the discovery scorecard by month?"
+- "Find pricing objections from last quarter and verify the quotes against the transcripts"
+- "Show me scorecards from Jane's calls last week"
+- "Import this transcript from my call with Acme yesterday"
+- "Draft a scorecard row that checks whether the rep confirmed next steps, then test it on 10 calls"
+
+## What to expect
+
+Most requests feel like an ordinary conversation, but a few work differently on purpose.
+
+**Questions about past results are answered directly.** Asking about summaries, scorecards, pass rates or earlier Slice runs reads existing data, so your agent just answers. On a new connection it may first call `describe` to look up what it's allowed to do.
+
+**Anything that costs money pauses for your approval.** When you ask for a Slice run, a scorecard test, a rescore or a scorecard publish, your agent gets an estimate first and checks with you before starting:
+
+> **You:** Run the objection patterns slice on December's discovery calls.
+>
+> **Agent:** Here's the estimate: 142 discovery calls from December 1–31. This uses 1 of your monthly Slice runs. The estimate expires at 3:15 PM. Should I start it?
+>
+> **You:** Yes, go ahead.
+>
+> **Agent:** Started. I'll check on it and share the results when it's done.
+
+Nothing starts until you say yes. Estimates expire 15 minutes after they're made. If one expires, or you change the scope, your agent gets a new estimate and asks again. You approve each estimate separately, and agreeing once doesn't approve future runs.
+
+<Warning>
+  Use a client that asks you before it makes changes. The approval step depends on your AI client asking you. If your agent ever starts paid work without showing you an estimate first, stop and contact support.
+</Warning>
+
+**Transcript imports go straight through.** When you ask your agent to import a call, it imports it right away. It then tells you what happened: queued for processing, a duplicate of an existing call, excluded by your team's ingestion policy, held back as low quality, or quarantined (saved but held for review because it looks like an internal call, which only happens if your organization has turned that on).
+
+If an import times out, ask your agent to check whether the call arrived before trying again.
+
+**Sometimes your agent will say it doesn't know whether something worked.** If a request times out or the connection drops, the outcome can be uncertain. In that case your agent should tell you so and check your call history or job status, rather than trying again and risking a duplicate. If history doesn't settle it, contact support before re-importing.
+
+**Your agent may say it can't do something.** What it can do depends on your role (see below). If an action you expect is missing, check your role with a team admin, or disconnect OPS and connect it again.
+
+## Permissions and approval
+
+Your agent can do what your role on the team allows:
+
+| What you can do through MCP | Org Admin | Team Admin or Member | Viewer |
+|---|:-:|:-:|:-:|
+| Read summaries, scorecards, transcripts, Slices, evidence and past run results | Yes | Yes | Yes |
+| Import transcripts | Yes | Yes | No |
+| Estimate, approve and run Slices, and track the jobs | Yes | Yes | No |
+| Read call type templates and edit unpublished scorecard drafts | Yes | No | No |
+| Test, rescore or restore scorecards | Yes | No | No |
+| Publish or revert scorecards | Yes | No | No |
+
+Viewers are read-only. Scorecard template changes, tests, rescoring and publishing are Org Admin only.
+
+See [Roles & Permissions](/accounts/roles-and-permissions) for how roles are assigned.
+
+Transcript imports happen directly when you ask for them. Everything else that costs money or changes live scoring — Slice runs, scorecard tests, rescores, publishing — needs an estimate and your explicit approval first.
+
+See [Tools](/mcp/tools) for the full reference.

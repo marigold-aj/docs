@@ -9,12 +9,19 @@ description: "Core entities and how they relate to each other."
 Slice (analysis template)
   └── Run (one execution of a slice)
         ├── Result (structured output conforming to slice's outputSchema)
+        ├── Item citations (computed counts and checked quotes per result item)
         └── Evidence (quotes from transcripts and CRM records)
 
 Call Type (category of call, e.g. "Discovery Call")
+  ├── Template (published scorecard + optional draft, each a list of rows)
   └── Post (AI-generated output from a processed call)
         ├── Summary (high-level call recap)
         └── Scorecard (element-by-element performance evaluation)
+
+Call (file)
+  └── Transcript (text, readable in pages or as speaker turns)
+
+Estimate → Confirmation token → Job (slice run, scorecard test / rescore / restore)
 ```
 
 ## Slices
@@ -27,23 +34,58 @@ A slice is a pre-built AI analysis template. Each slice has a business objective
 | `title` | Human-readable name |
 | `objective` | Business category: `pipeline`, `deals`, `expand`, `product` |
 | `elementKeys` | Elements this slice evaluates |
+| `returnsComputedCounts` | `true` when runs of this slice can return computed counts and checked quotes in `itemCitations` |
+| `modelWordedFields` | Item fields that are the model's own wording (scripts, talk tracks). Not quotes, and not checked against transcripts |
 | `outputSchema` | JSON schema defining the structured output |
 | `preferredModel` | LLM model used for analysis |
 | `evidenceGrouping` | How evidence is organized: `ByElement` or `ByAccount` |
 
 ## Runs
 
-A run is one execution of a slice. Runs are asynchronous — you start one and poll for completion.
+A run is one execution of a slice. Runs are asynchronous: you start one and poll for completion.
 
 | Field | Description |
 |-------|-------------|
 | `id` | Unique run identifier |
 | `status` | `pending`, `running`, `completed`, `failed` |
-| `phase` | Execution phase: `queued` &rarr; `gathering_evidence` &rarr; `analyzing_calls` &rarr; `synthesizing` &rarr; `completed` |
+| `phase` | Execution phase: `queued` &rarr; `gathering_evidence` &rarr; `analyzing_calls` &rarr; `synthesizing` &rarr; (`citing` &rarr; `checking`) &rarr; `completed` |
 | `matchedCallCount` | Number of calls matching the filters |
+| `inScopeCallCount` | Matching calls that carry at least one of the slice's defining facts. The denominator for `callsCited`. Null for slices without computed counts |
 | `callsAnalyzed` | Number of calls analyzed so far |
 | `result` | Structured output (null until completed) |
+| `citationsStatus` | State of the citation pass: `not_run`, `running`, `done`, `partial`, `failed` |
+| `itemCitations` | One entry per item of the result, with computed counts and checked quotes (see below) |
+| `modelWordedFields` | Item fields in `result` that are the model's wording, not quotes |
 | `suggestedPollAfterSeconds` | Recommended polling interval |
+
+### Item citations
+
+For slices with `returnsComputedCounts`, each item in the run's result (for example, one objection or one theme) gets an entry in `itemCitations`. Counts are computed from the calls behind the item, not written by the model, and every quote has been found in its call's transcript.
+
+| Field | Description |
+|-------|-------------|
+| `itemIndex` | Position of the item in the result's main array |
+| `itemLabel` | Short label of the item |
+| `callsCited` | Distinct calls that raised this item, out of `inScopeCallCount` |
+| `accountsCited` | Distinct accounts among those calls. An upper bound: present it as "up to N accounts" |
+| `callsQuoteFound` | How many of the cited calls have at least one quote found in the transcript |
+| `quotes` | Up to five checked quotes, each with `text`, `speaker`, `fileId`, `callTitle`, `callDate` and `check` (`exact` or `normalized`) |
+
+When `citationsStatus` is `partial`, counts are a lower bound ("at least N of M"). When it is `failed` or `not_run`, there are no counts or quotes. To see every call behind an item, use [List item citations](/api-reference/slice-runs/list-item-citations).
+
+### November 2026: computed counts and checked quotes
+
+<Warning>
+  **Fields no longer returned.** New runs of the slices that return computed counts no longer include these model-written fields in `result`, and those slices' `outputSchema` no longer lists them:
+
+  `evidence_count`, `exact_phrases`, `quote`, `evidence_quote`, `objection_quote`, `buyer_reaction_quote`, `frequency`, `accounts_affected`
+
+  In `whats_working`, each item now has `buyer_reaction` (a paraphrase) where `buyer_reaction_quote` was. `messaging_hooks` no longer returns `total_calls_analyzed`.
+
+  Read counts and quotes from `itemCitations` on the run instead. Runs completed before this change keep the old fields.
+</Warning>
+
+The other additions (`inScopeCallCount`, `citationsStatus`, `modelWordedFields`, `itemCitations`, `returnsComputedCounts` and the citations endpoint) are additive and don't change existing fields.
 
 ## Evidence
 
@@ -71,12 +113,37 @@ Posts are AI-generated outputs from processed calls. Two types:
 | Field | Description |
 |-------|-------------|
 | `postId` | Post identifier |
-| `fileId` | Underlying call identifier (use to deduplicate summary + scorecard for same call) |
+| `fileId` | Underlying call identifier (use to deduplicate summary + scorecard for same call, and to read its transcript) |
 | `templateType` | `summary` or `scorecard` |
 | `title` | Call title |
 | `result` | Structured post payload |
 | `callOwnerEmail` | Who ran the call |
 | `companyDomain` | External participant's company |
+
+### Scorecard rates
+
+[Get scorecard rates](/api-reference/posts/get-scorecard-rates) aggregates scorecards into buckets grouped by `call_type`, `element`, `rep` or `date`. Each bucket counts grades (`g`, `y`, `r` for green, yellow and red, plus `na` and `nei`) and returns `passRate` and `noOpportunityRate`. Only scorecards the key's owner can see are counted. `templateVersions` names the scorecard versions whose scores were counted.
+
+## Transcripts
+
+A call's transcript can be read in two forms:
+
+| Form | What you get |
+|------|--------------|
+| `format=text` (default) | The transcript text in pages: `text`, `offset`, `limit`, `hasMore`, `nextOffset`, `totalChars`, and `hasSpeakerLabels` |
+| `format=turns` | The whole call as speaker turns: `speakers` (each with a `side` of `client`, `prospect` or `unknown`) and `turns` in spoken order |
+
+[Search a transcript](/api-reference/transcripts/search-a-transcript) returns one result per phrase, with `match` (`exact`, `normalized`, `loose` or `none`), `matchCount` and up to five matches with context.
+
+When you [import a transcript](/api-reference/transcripts/import-a-transcript), the response `status` is one of:
+
+| Status | Meaning |
+|--------|---------|
+| `queued_for_classification` | Accepted. The call will be classified and processed (`201`) |
+| `duplicate` | The same transcript already exists; nothing new was created |
+| `quarantined` | Quarantined: The call was saved but not processed, because it looks internal-only and your organization holds internal calls for review. It doesn't count toward your usage unless it's released. To release a held call, contact support. This only happens when an org admin has turned on the Relevance Filter with internal calls set to "Hold for review"; it's off by default. |
+| `excluded_by_policy` | Excluded by your team's ingestion policy. No call is created |
+| `filtered_low_quality` | Dropped by the call-quality filter. No call is created |
 
 ## Call Types
 
@@ -89,9 +156,53 @@ Call types categorize your conversations (e.g., "Discovery Call", "Demo", "QBR")
 | `description` | What this call type represents |
 | `numCalls` | Number of calls with this type |
 
+## Templates
+
+A template defines what a call type's posts contain. A scorecard template is an ordered list of **rows**, each an element the scorer grades. Each call type has one published template per kind and, for scorecards, at most one draft.
+
+| Field | Description |
+|-------|-------------|
+| `published` | The version new calls are scored against (null if the call type has none) |
+| `draft` | The work-in-progress version (null when there is no draft; always null for summaries) |
+| `templateVersionId` | ID of a version. Recorded on every score, and accepted by `templateVersionIds` on scorecard rates |
+| `versionLabel` | Label for people. A draft's label is provisional until it is published |
+| `ownerType` | `system` for a stock template your team hasn't edited, `team` otherwise |
+| `rows` | The rows, each with `key`, `order`, `post` (shown in the post), `label`, `description`, `directive` (the grading instruction), `rowVersion` and `status` (`main` or `draft`) |
+| `missingRowKeys` | Keys the template lists that have no row yet. These aren't scored |
+
+Publishing a draft freezes the version that was live, so you can revert to it later. Calls scored before a publish or revert keep their scores; use a `scorecard_rescore` job to bring recent calls up to the published version.
+
+## Jobs
+
+A job is work you [estimate and then commit](/api/estimates-and-approvals). Every job has a `jobId`, `kind`, `status` (`queued`, `running`, `completed`, `failed`), `errorCode` (when it failed), `resultsAvailable`, and `createdAt` / `startedAt` / `finishedAt`.
+
+| Kind | What it does | Extra fields |
+|------|--------------|--------------|
+| `slice_run` | Runs a slice over the estimated calls | `runId` (read it with Get run details), `sliceKey`, `matchedCallCount` |
+| `scorecard_test` | Grades sample calls with a draft scorecard | `callTypeKey`, `templateVersionId`, `progress`, `usage`, `estimatedCostUsd`, `actualCostUsd` |
+| `scorecard_rescore` | Rescores recent calls with the published scorecard | Same as `scorecard_test` |
+| `scorecard_restore` | Puts back the scores a rescore replaced. Calls no model and costs nothing | Same as `scorecard_test` |
+
+`progress` has `totalCalls`, `callsDone`, `callsFailed` and `failedFileIds`. `usage` has `modelCalls`, `inputTokens` and `outputTokens`.
+
+<Note>
+  Transcript import jobs (`transcript_import`) are retired. Import transcripts directly with [Import a transcript](/api-reference/transcripts/import-a-transcript). Older transcript import jobs stay readable through the jobs endpoints.
+</Note>
+
+### Estimates
+
+An estimate describes work before it runs, and carries a `confirmationToken` and its `confirmationExpiresAt`. Confirmation tokens work once and expire 15 minutes after the estimate. If yours expires, request a new estimate.
+
+| Estimate | Key fields |
+|----------|------------|
+| Slice run | `matchedCallCount`, `inScopeCallCount`, `filters` (with resolved dates), `usage` (the plan allowance it uses), `approvalRequired` |
+| Scorecard job | `params` (send these back unchanged), `callCount`, `modelCallsPerCall`, `estimatedCostUsd`, `costBasis`, `notes` |
+| Publish | `versionLabel`, `rowsMadeLive`, `rowsChangedSincePublished`, `currentVersionFrozen`, `otherCallTypes` |
+| Revert | `currentVersion`, `targetVersion`, `rowChanges`, `draft.needsResave`, `frozenVersions` |
+
 ## Elements
 
-Elements are the specific things a slice evaluates (e.g., "budget confirmation", "competitive mention").
+Elements are the specific things a slice or scorecard evaluates (e.g., "budget confirmation", "competitive mention").
 
 | Field | Description |
 |-------|-------------|
@@ -99,9 +210,24 @@ Elements are the specific things a slice evaluates (e.g., "budget confirmation",
 | `label` | Human-readable name |
 | `description` | What this element detects |
 
+## Key identity
+
+[Get key identity](/api-reference/reference-data/get-key-identity) (`GET /me`) describes the API key making the request.
+
+| Field | Description |
+|-------|-------------|
+| `userId` | The key owner's user ID |
+| `org`, `team` | The key's org and team (`id`, `uuid`) |
+| `roles` | The owner's roles that apply to this team or org (`role`, `roleId`, `scope`) |
+| `canWriteScorecards` | `true` when the owner is an org admin and can use the template and scorecard job endpoints |
+| `effectiveOperations` | Operation codes the key is currently allowed to perform (informational) |
+| `catalogRevision` | Revision of the operation list |
+
 ## Scoping
 
 | Entity | Scope | Meaning |
 |--------|-------|---------|
-| Slices, Runs, Posts, Call Types, Elements | **Team** | Visible to the API key's team only |
-| CRM Deals, Companies, Stages, Fields | **Org** | Shared across teams (CRM is org-level) |
+| Slices, Runs, Jobs, Posts, Transcripts, Call Types, Templates, Elements | **Team** | Visible to the API key's team only |
+| CRM Deals, Companies, Stages, Pipelines, Fields | **Org** | Shared across teams (CRM is org-level) |
+
+Within a team, posts, transcripts and scorecard rates are further limited to calls the key's owner can see. Members see only their own jobs; org admins see all of the team's jobs.

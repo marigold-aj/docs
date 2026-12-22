@@ -1,9 +1,9 @@
 ---
 title: "Endpoints"
-description: "The OnePerfectSlice API has 20 endpoints across five groups — slices, runs, posts, filters, and reference data. Here's how they're organized, the typical integration workflow, and what each endpoint does."
+description: "The OnePerfectSlice API has 41 endpoints across eight groups: slices, runs, jobs, posts, transcripts, templates, reference data and filters. Here's how they're organized, the typical integration workflow, and what each endpoint does."
 ---
 
-Most integrations follow the same pattern: discover what analyses are available, run one, and retrieve the results. The 20 endpoints are organized into five groups that map to this workflow.
+Most integrations follow the same pattern: discover what analyses are available, run one, and retrieve the results. The 41 endpoints are organized into eight groups that map to this workflow.
 
 ## Typical workflow
 
@@ -12,42 +12,85 @@ List slices          → see what analyses your team has access to
 Preview count        → check how many calls match your filters (free, no AI cost)
 Run a slice          → kick off async AI analysis (returns 202 immediately)
 Poll the run         → check status until completed
-Get results          → pull structured output and supporting evidence
+Get results          → pull structured output, computed counts and checked quotes
 ```
 
-This is the most common path, but not the only one. You can search posts directly if you just need summaries, browse past runs without starting new ones, or use the filter endpoints to build a selection UI.
+This is the most common path, but not the only one. You can search posts directly if you just need summaries, browse past runs without starting new ones, import transcripts from your own call recorder, or use the filter endpoints to build a selection UI.
+
+Work that costs money or changes scoring (slice runs, scorecard tests and rescores, publishing a scorecard) can also go through an **estimate → approve → commit** flow, so a person sees the scope before anything runs. See [Estimates and approvals](/api/estimates-and-approvals).
 
 ## Slices
 
-Slices are AI analysis templates. Each one targets a specific business question — like "which deals show buying intent?" or "where are reps missing discovery questions?" — and evaluates your calls against a set of scoring elements.
+Slices are AI analysis templates. Each one targets a specific business question, like "which deals show buying intent?" or "where are reps missing discovery questions?", and evaluates your calls against a set of scoring elements.
 
 | Method | Path | What it does |
 |--------|------|-------------|
 | GET | `/slices` | List every slice your team has access to |
 | GET | `/slices/{key}` | Get a slice's full definition, including its output schema |
-| POST | `/slices/{key}/preview-count` | Count how many calls match your filters — without spending an AI run |
+| POST | `/slices/{key}/preview-count` | Count how many calls match your filters, without spending an AI run |
 | POST | `/slices/{key}/run` | Start an async analysis. Returns `202` with a `runId` for polling |
 
 ## Slice Runs
 
-Once you start a run, these endpoints let you track progress and retrieve results. Runs are asynchronous — they move through phases (`queued` → `gathering_evidence` → `analyzing_calls` → `synthesizing` → `completed`) and can take seconds to minutes depending on how many calls match.
+Once you start a run, these endpoints let you track progress and retrieve results. Runs are asynchronous: they move through phases (`queued` → `gathering_evidence` → `analyzing_calls` → `synthesizing` → `completed`) and can take seconds to minutes depending on how many calls match. Slices that return computed counts add `citing` and `checking` phases after `synthesizing`.
 
 | Method | Path | What it does |
 |--------|------|-------------|
 | GET | `/slice-runs` | Browse run history, filterable by slice key and status |
-| GET | `/slice-runs/{id}` | Get a run's current status, progress, and results (when completed) |
-| GET | `/slice-runs/{id}/evidence` | Get evidence grouped by element — only available for completed runs |
+| GET | `/slice-runs/{id}` | Get a run's status, progress, results and per-item citations (when completed) |
+| GET | `/slice-runs/{id}/evidence` | Get evidence grouped by element. Only available for completed runs |
+| GET | `/slice-runs/{id}/items/{itemIndex}/citations` | List every call behind one item of a run's result, with checked quotes |
 | POST | `/evidence/search` | Search evidence across multiple completed runs by element, keyword, or date |
+
+## Jobs
+
+Jobs are longer-running work that you estimate first and then commit: slice runs, and scorecard tests, rescores and restores. See [Estimates and approvals](/api/estimates-and-approvals).
+
+| Method | Path | What it does |
+|--------|------|-------------|
+| POST | `/jobs/estimate` | Price a job and get a confirmation token. Starts nothing |
+| POST | `/commits` | Carry out any approved estimate (job, publish or revert) by its confirmation token |
+| POST | `/jobs` | Start a scorecard job from its estimate |
+| GET | `/jobs` | List your team's jobs, newest first |
+| GET | `/jobs/{id}` | Get a job's status, progress and cost |
+| GET | `/jobs/{id}/results` | Get a finished job's results |
 
 ## Posts
 
-Posts are the AI-generated outputs from processed calls — either a **summary** (key topics, decisions, next steps) or a **scorecard** (element-by-element rep evaluation). These endpoints let you search, filter, and retrieve them.
+Posts are the AI-generated outputs from processed calls: either a **summary** (key topics, decisions, next steps) or a **scorecard** (element-by-element rep evaluation). These endpoints let you search, filter, retrieve and aggregate them.
 
 | Method | Path | What it does |
 |--------|------|-------------|
 | POST | `/posts/search` | Search posts by date, call type, rep, CRM deal, company, and more |
 | GET | `/posts/{id}` | Get a single post with the full structured payload |
 | GET | `/posts/filters` | Discover which filter keys and values are available for your team |
+| POST | `/scorecard/rates` | Aggregate scorecards into pass rates by call type, element, rep or date |
+
+## Transcripts
+
+Import transcripts from any source, and read or search the transcript of a call you can already see.
+
+| Method | Path | What it does |
+|--------|------|-------------|
+| POST | `/transcripts` | Import a call transcript. It is classified and gets a summary and scorecard like any other call |
+| GET | `/files/{fileRef}/transcript` | Read a call's transcript as text pages or speaker turns |
+| POST | `/files/{fileRef}/transcript/search` | Check whether up to 25 phrases were said on a call, and where |
+
+## Templates
+
+Templates define what a call type's scorecard grades. These endpoints let org admins read a scorecard, edit a draft, test it with a [job](#jobs), and publish or revert it. All of them require an API key whose owner is an org admin.
+
+| Method | Path | What it does |
+|--------|------|-------------|
+| GET | `/call-types/{callTypeKey}/templates/{kind}` | Read the published template and the draft (`kind` is `scorecard` or `summary`) |
+| PUT | `/call-types/{callTypeKey}/templates/{kind}/draft` | Create or replace the draft scorecard's row list |
+| DELETE | `/call-types/{callTypeKey}/templates/{kind}/draft` | Discard the draft |
+| PUT | `/call-types/{callTypeKey}/templates/{kind}/draft/rows/{rowKey}` | Save one row's label, description and grading directive in the draft |
+| DELETE | `/call-types/{callTypeKey}/templates/{kind}/draft/rows/{rowKey}` | Take one row out of the draft |
+| POST | `/call-types/{callTypeKey}/templates/{kind}/publish/estimate` | See what publishing the draft would change, and get a confirmation token |
+| POST | `/call-types/{callTypeKey}/templates/{kind}/publish` | Publish the draft with the token |
+| POST | `/call-types/{callTypeKey}/templates/{kind}/revert/estimate` | See what reverting to an earlier version would change, and get a token |
+| POST | `/call-types/{callTypeKey}/templates/{kind}/revert` | Revert with the token |
 
 ## Filters
 
@@ -60,18 +103,20 @@ Before running a slice or searching posts, you may need to know what values are 
 | GET | `/filters/crm-deals` | Search CRM deals by name | Org |
 | GET | `/filters/crm-companies` | Search CRM companies by name | Org |
 | GET | `/filters/crm-deal-stages` | List CRM deal stages | Org |
+| GET | `/filters/crm-pipelines` | List CRM deal pipelines and their stages | Org |
 | GET | `/filters/crm-fields` | List configured CRM custom fields and their valid values | Org |
 
 <Note>
-  Call owners and company domains are **team-scoped**. CRM data (deals, companies, stages, fields) is **org-scoped** because CRM connections are shared across the organization.
+  Call owners and company domains are **team-scoped**. CRM data (deals, companies, stages, pipelines, fields) is **org-scoped** because CRM connections are shared across the organization.
 </Note>
 
 ## Reference Data
 
-These endpoints return metadata about your team's configuration — useful for understanding what call types and analysis elements exist before building filters or interpreting results.
+These endpoints return metadata about your key and your team's configuration. They're useful for checking a key and for understanding what call types and analysis elements exist before building filters or interpreting results.
 
 | Method | Path | What it does |
 |--------|------|-------------|
+| GET | `/me` | See who the key belongs to, its team and org, and whether it can write scorecards |
 | GET | `/call-types` | List active call types (e.g., "Discovery Call", "Demo") with call counts |
 | GET | `/elements` | List active analysis elements (e.g., "Budget Confirmation", "Competitive Mention") |
 

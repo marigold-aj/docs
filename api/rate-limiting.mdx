@@ -3,7 +3,32 @@ title: "Rate Limiting"
 description: "Understand rate limits, concurrency limits, and timeout behavior in the OnePerfectSlice API. Learn how to handle 429 and 503 responses."
 ---
 
-The OnePerfectSlice API enforces concurrency limits on slice runs and has server-side timeouts on long-running queries. Per-request rate limits are not currently enforced but may be introduced in the future.
+The OnePerfectSlice API limits how many requests each API key can send per minute, how many slice runs and transcript reads a team can have in progress, and has server-side timeouts on long-running queries.
+
+## Per-key rate limit
+
+Each API key can make up to **60 requests per minute**. The window starts with the key's first request and resets one minute later.
+
+Every authenticated response carries headers that tell you where you stand:
+
+| Header | What it tells you |
+|--------|-------------------|
+| `X-RateLimit-Limit` | Requests allowed per window (`60`) |
+| `X-RateLimit-Remaining` | Requests left in the current window |
+| `X-RateLimit-Reset` | When the window resets, as a Unix timestamp in seconds |
+
+When you go over the limit, the API returns `429` with a `Retry-After` header (seconds to wait) and nothing is executed:
+
+```json
+{
+  "error": {
+    "code": "RATE_LIMITED",
+    "message": "Rate limit exceeded. Retry after 30 seconds."
+  }
+}
+```
+
+**How to handle it:** wait for the number of seconds in `Retry-After`, then retry. To avoid hitting the limit, watch `X-RateLimit-Remaining` and slow down as it approaches zero, and prefer one search with filters over many single-item lookups.
 
 ## Concurrency limits
 
@@ -13,22 +38,19 @@ Each team can run up to **5 slice runs at the same time**. Attempting to start a
 {
   "error": {
     "code": "CONCURRENT_RUN_LIMIT",
-    "message": "Maximum of 5 concurrent slice runs per team. Wait for existing runs to complete."
+    "message": "Wait for existing Slice runs to complete"
   }
 }
 ```
 
-To avoid hitting this limit, poll your active runs with `GET /slice-runs?status=running` before starting new ones.
+Committing a slice-run estimate over the limit returns `429 CONCURRENT_RUN_LIMIT_EXCEEDED`, and no run is started. To avoid hitting this limit, poll your active runs with `GET /slice-runs?status=running` before starting new ones.
 
-## Per-request rate limits
+Other limits on work in progress:
 
-The API does not currently enforce per-request rate limits. When they are introduced, this page will be updated with:
-
-- Per-token request limits and window duration
-- Rate limit headers (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`)
-- Recommended backoff strategies
-
-Your client should be prepared to handle `429 Too Many Requests` responses with a retry-after delay.
+| Limit | What happens |
+|-------|--------------|
+| **2 transcript reads per team** at a time (reading or searching a transcript) | `429 TRANSCRIPT_READ_BUSY`. Retry after the other reads finish |
+| **1 active scorecard job of each kind per call type** (a rescore and a restore count as the same kind) | `409 JOB_ALREADY_ACTIVE`. Wait for the job to finish; [List jobs](/api-reference/jobs/list-jobs) shows what's running |
 
 ## Timeouts
 
@@ -40,7 +62,11 @@ Some endpoints involve database queries or downstream processing that can time o
 | `RUN_LIST_TIMEOUT` | List runs | Run history query took too long |
 | `RUN_LOOKUP_TIMEOUT` | Get run | Run detail lookup took too long |
 | `EVIDENCE_TIMEOUT` | Get evidence | Evidence retrieval took too long |
+| `CITATIONS_TIMEOUT` | List item citations | Citation lookup took too long |
 | `POST_SEARCH_TIMEOUT` | Search posts | Post search took too long |
+| `SCORECARD_RATES_TIMEOUT` | Scorecard rates | Aggregation took too long |
 | `FILTER_LOOKUP_TIMEOUT` | Filter endpoints | Filter lookup took too long |
+| `TRANSCRIPT_READ_TIMEOUT` | Read or search a transcript | Transcript read took too long |
+| `TRANSCRIPT_CREATE_TIMEOUT` | Import a transcript | Import took too long; the transcript may still have been accepted |
 
-**How to handle timeouts:** Retry with exponential backoff — wait 1s, then 2s, then 4s. If the timeout persists, try narrowing your filters or reducing the date range.
+**How to handle timeouts:** Retry with exponential backoff — wait 1s, then 2s, then 4s. If the timeout persists, try narrowing your filters or reducing the date range. For a transcript import, check whether the call was accepted before sending it again.

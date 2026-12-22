@@ -23,20 +23,32 @@ When a request fails, the OnePerfectSlice API returns a JSON object with a machi
 |-------|------|------------------|
 | `code` | string | Machine-readable identifier in UPPER_SNAKE_CASE |
 | `message` | string | Plain-English explanation of what went wrong |
-| `details` | object or null | Additional context when available (e.g., which field failed, valid alternatives) |
+| `details` | object or null | Additional context when available (e.g., which field failed, valid alternatives, or whether any work started) |
+
+<Note>
+  A few requests are rejected before they reach the API itself: a body that isn't valid JSON, a `Content-Type` that isn't `application/json`, or a body over the size limit. These return `400`, `415` or `413` in a generic shape, `{ "success": false, "message": "...", "data": { "message": "..." } }`, without an error `code`.
+</Note>
 
 ## HTTP status codes
 
 | Status | What it means | What to do |
 |--------|---------------|------------|
 | **200** | Success | — |
-| **202** | Accepted — an async slice run has started | Poll `GET /slice-runs/{id}` for results |
-| **400** | Bad request — invalid parameters or filters | Fix the request body; check [filter endpoints](/api/filters) for valid values |
+| **201** | Created — a transcript was imported, or a first draft scorecard was saved | — |
+| **202** | Accepted — an async slice run or job has started | Poll `GET /slice-runs/{id}` or `GET /jobs/{id}` |
+| **400** | Bad request — invalid parameters, filters or body | Fix the request; check the [filter endpoints](/api/endpoints#filters) for valid values |
 | **401** | Unauthorized — missing or invalid API key | Check your key; see [Authentication](/api/authentication) |
-| **403** | Forbidden — usage limit exceeded | Wait for your billing cycle to reset or contact support |
+| **402** | Payment required — no active subscription | Contact your account owner |
+| **403** | Forbidden — usage limit exceeded, or the key owner's role doesn't allow this | Wait for your billing cycle to reset, or use a key whose owner is an org admin |
 | **404** | Resource not found | Verify the ID and that your key has access to this team's data |
-| **409** | Conflict — idempotency mismatch or run not ready | Use a new idempotency key, or wait for the run to complete |
-| **429** | Concurrency limit exceeded | Wait for active runs to finish; see [Rate Limiting](/api/rate-limiting) |
+| **409** | Conflict — idempotency mismatch, run not ready, or something changed since you last read it | Use a new idempotency key, wait for the run, or read the latest state and retry |
+| **410** | Gone — job results are past their retention period | Run the job again if you need the results |
+| **413** | Request body too large | Send a smaller body (transcript imports are limited to 8 MiB) |
+| **415** | Unsupported media type | Send `Content-Type: application/json` |
+| **422** | Unprocessable — the request is well-formed but can't be carried out (unsupported kind, too large, token rejected) | Read `details`; often you need a fresh estimate |
+| **429** | Rate limit or concurrency limit exceeded | Wait and retry; see [Rate Limiting](/api/rate-limiting) |
+| **500** | Unexpected error | For writes, read the current state before retrying: the change may have gone through |
+| **501** | Not implemented for this job kind yet | — |
 | **503** | Timeout or temporary unavailability | Retry with exponential backoff (1s → 2s → 4s) |
 
 ## Error code reference
@@ -47,18 +59,31 @@ When a request fails, the OnePerfectSlice API returns a JSON object with a machi
 |------|-----------------|
 | `MISSING_TOKEN` | No `Authorization: Bearer` header in the request |
 | `INVALID_TOKEN` | The key doesn't match any active token |
-| `TOKEN_REVOKED` | An Org Admin revoked this key |
+| `TOKEN_REVOKED` | An Org Admin revoked this key, or the key's owner no longer has access to the team |
 | `TOKEN_EXPIRED` | The key has passed its expiration date |
+
+### Permissions and billing (402 / 403)
+
+| Code | Status | When it happens |
+|------|--------|-----------------|
+| `FORBIDDEN` | 403 | Templates and scorecard jobs need an API key whose owner is an org admin |
+| `OPERATION_FORBIDDEN` | 403 | The key owner's role (or the connection) doesn't allow this operation. Nothing was executed |
+| `ENTITLEMENT_REQUIRED` | 403 | Your plan doesn't include publishing scorecard changes |
+| `USAGE_LIMIT_EXCEEDED` | 403 | Your team's monthly allowance (AI insights runs, or call reviews for transcript imports) is exhausted |
+| `NO_ACTIVE_SUBSCRIPTION` | 402 | The organization has no active subscription. Nothing was started |
 
 ### Validation (400)
 
 | Code | When it happens |
 |------|-----------------|
-| `INVALID_REQUEST` | The request body isn't valid JSON |
+| `INVALID_REQUEST` | The request body is missing fields, has fields of the wrong type, or breaks a rule (`details` names the field) |
 | `INVALID_FILTERS` | One or more filter values are invalid |
-| `DATE_RANGE_TOO_WIDE` | Date range exceeds the 90-day lookback limit |
+| `INVALID_PARAMS` | A query parameter is invalid (e.g., transcript `offset` or `format`) |
+| `DATE_RANGE_TOO_WIDE` | Date range goes back more than 9 calendar months |
 | `FILTER_ARRAY_TOO_LARGE` | A filter array has more than 100 items |
 | `INVALID_IDEMPOTENCY_KEY` | Idempotency key is empty or longer than 255 characters |
+| `APPROVAL_REQUIRED` | A slice run was sent to `POST /jobs`. Commit its estimate with `POST /commits` and `approved: true` |
+| `CONNECTION_REQUIRED` | The credential can't be bound to an estimate. Use an API key created in Org Settings |
 
 ### Not found (404)
 
@@ -66,6 +91,14 @@ When a request fails, the OnePerfectSlice API returns a JSON object with a machi
 |------|-----------------|
 | `SLICE_NOT_FOUND` | No slice with this key exists for your team |
 | `RUN_NOT_FOUND` | No run with this ID exists or it belongs to a different org |
+| `ITEM_NOT_FOUND` | The run's result has no item at this `itemIndex` |
+| `POST_NOT_FOUND` | No post with this ID is visible to your key |
+| `FILE_NOT_FOUND` | The call doesn't exist or your key can't see it |
+| `CALL_TYPE_NOT_FOUND` | No call type with this key for your team |
+| `DRAFT_NOT_FOUND` | The call type has no draft scorecard |
+| `ROW_NOT_IN_DRAFT` | The row key isn't in the draft |
+| `TEMPLATE_VERSION_NOT_FOUND` | The template version isn't one of this call type's versions |
+| `JOB_NOT_FOUND` | No job with this ID is visible to your key |
 
 <Note>
   Resources in a different organization always return 404 — never 403 — so you can't determine whether a resource exists outside your org.
@@ -76,16 +109,50 @@ When a request fails, the OnePerfectSlice API returns a JSON object with a machi
 | Code | When it happens |
 |------|-----------------|
 | `IDEMPOTENCY_KEY_CONFLICT` | You reused an idempotency key with different arguments |
-| `RUN_NOT_COMPLETED` | You requested evidence for a run that hasn't finished yet |
+| `RUN_NOT_COMPLETED` | You requested evidence or citations for a run that hasn't finished yet |
+| `RUN_FAILED` | You requested citations for a run that failed |
+| `CITATIONS_NOT_AVAILABLE` | The run has no citation pass (its slice doesn't return computed counts, or the pass failed) |
+| `JOB_ALREADY_ACTIVE` | A job of the same kind is already queued or running for this call type |
+| `JOB_NOT_FINISHED` | The job is still queued or running, or a restore names a rescore that hasn't finished |
+| `DRAFT_BUSY` | Another change to the draft held its lock for more than 5 seconds. Nothing was written; retry |
+| `DRAFT_CHANGED` | The draft changed after you read or estimated it |
+| `DRAFT_HAS_MISSING_ROWS` | The draft lists a row key that has no row yet |
+| `DRAFT_WOULD_BE_EMPTY` | Removing this row would leave the draft with no rows |
+| `ROW_IN_OTHER_DRAFT` | Another call type's draft holds draft wording for this row (`details.callTypeKey` names it) |
+| `ROW_KEY_CONFLICT` | Another change created a row with this key at the same moment. Read the draft and retry |
+| `ELEMENT_CHANGED_SINCE_DRAFT` | A row's live version changed since the draft saved it. Save each row in `details.rowKeys` again |
+| `PUBLISHED_VERSION_CHANGED` | The published scorecard changed after the draft was saved |
+| `PUBLISH_CONFLICT` | A change saved at the same moment conflicted with the publish or revert. Nothing was written |
+| `TEMPLATE_VERSION_ALREADY_PUBLISHED` | The revert target is already the published version |
+| `NO_EARLIER_VERSION` | There is no earlier frozen version to revert to |
 
-### Limits (403 / 429)
+### Estimates, jobs and templates (410 / 422 / 501)
 
 | Code | Status | When it happens |
 |------|--------|-----------------|
-| `USAGE_LIMIT_EXCEEDED` | 403 | Your team's monthly AI insights quota is exhausted |
-| `CONCURRENT_RUN_LIMIT` | 429 | Your team already has 5 active slice runs |
+| `CONFIRMATION_TOKEN_REJECTED` | 422 | The confirmation token is missing, unknown, used, expired, or doesn't match what was estimated. `details.reason` says which; `details.fields` names any mismatch. Confirmation tokens work once and expire 15 minutes after the estimate. If yours expires, request a new estimate. See [Estimates and approvals](/api/estimates-and-approvals#token-rules) |
+| `KIND_NOT_SUPPORTED` | 422 | The job or template kind isn't supported for this endpoint |
+| `LIMIT_EXCEEDED` | 422 | The job is too large: a test of more than 30 calls, or a rescore over the maximum calls or 90 days. `details.field` names the limit |
+| `INVALID_PARAMS` | 422 | The job's params can't be used (for example, no published scorecard or no calls to rescore). `details.reason` explains |
+| `TEMPLATE_VERSION_NOT_DRAFT` | 422 | A scorecard test must name the call type's current draft |
+| `TEMPLATE_VERSION_NOT_FROZEN` | 422 | The revert target has no frozen copy |
+| `DUPLICATE_ROW_KEY` | 422 | A template lists the same row key twice |
+| `TRANSCRIPT_UNAVAILABLE` | 422 | The transcript couldn't be read, or is over the size limit |
+| `RESULTS_EXPIRED` | 410 | Scorecard test results are kept for 30 days after the job finishes |
+| `RESULTS_NOT_AVAILABLE` | 501 | Results aren't available for this job kind |
+| `KIND_NOT_RUNNABLE` | 501 | Jobs of this kind can't be started yet |
 
-### Timeouts (503)
+A failed job reports its own `errorCode` on [Get job status](/api-reference/jobs/get-job-status), for example `JOB_TIMEOUT`, `JOB_INTERRUPTED`, `JOB_OVER_BUDGET` or `DRAFT_CHANGED`.
+
+### Limits (429)
+
+| Code | When it happens |
+|------|-----------------|
+| `RATE_LIMITED` | The key sent more than 60 requests in a minute. `Retry-After` gives the seconds to wait |
+| `CONCURRENT_RUN_LIMIT` | Your team already has 5 active slice runs (`CONCURRENT_RUN_LIMIT_EXCEEDED` when committing a slice-run estimate) |
+| `TRANSCRIPT_READ_BUSY` | Your team already has the maximum number of transcript reads in progress |
+
+### Timeouts and availability (503)
 
 | Code | When it happens |
 |------|-----------------|
@@ -93,7 +160,13 @@ When a request fails, the OnePerfectSlice API returns a JSON object with a machi
 | `RUN_LIST_TIMEOUT` | Run history query took too long |
 | `RUN_LOOKUP_TIMEOUT` | Run detail lookup took too long |
 | `EVIDENCE_TIMEOUT` | Evidence retrieval took too long |
+| `CITATIONS_TIMEOUT` | Citation lookup took too long |
 | `POST_SEARCH_TIMEOUT` | Post search took too long — try a shorter date range |
+| `SCORECARD_RATES_TIMEOUT` | Scorecard rate aggregation took too long — narrow the filters or grouping |
 | `FILTER_LOOKUP_TIMEOUT` | Filter lookup took too long |
-| `BILLING_UNAVAILABLE` | Usage gating service is temporarily down |
+| `TRANSCRIPT_READ_TIMEOUT` | Transcript read took too long |
+| `TRANSCRIPT_CREATE_TIMEOUT` | Transcript import took too long. It may still have been accepted: check before sending it again |
+| `TRANSCRIPT_UPLOAD_IN_PROGRESS` | An identical transcript is still being processed and may already have been accepted |
+| `PRICING_NOT_CONFIGURED` | The job can't be priced right now |
+| `BILLING_UNAVAILABLE` | Usage gating service is temporarily down. Nothing was started |
 | `IDEMPOTENCY_KEY_IN_PROGRESS` | Another request with this idempotency key is still being processed — retry in a few seconds |
